@@ -41,6 +41,7 @@ fn err_resp(code: StatusCode, msg: impl Into<String>) -> (StatusCode, Json<serde
 pub fn api_router() -> Router<AppState> {
     Router::new()
         .route("/capabilities", get(get_capabilities))
+        .route("/updates/check", get(check_updates))
         .route("/fs/pick-folder", post(pick_folder))
         .route("/fs/open-external", post(open_external))
         .route("/fs/run-tool", post(run_custom_tool))
@@ -1765,6 +1766,214 @@ struct ConfigureMasterPasswordBody {
     current_password: Option<String>,
     new_password: Option<String>,
     ask_on_startup: Option<bool>,
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateCheckResult {
+    pub current_version: String,
+    pub latest_version: String,
+    pub update_available: bool,
+    pub release_url: String,
+    pub release_notes: String,
+    pub published_at: Option<String>,
+    pub download_url: Option<String>,
+    pub asset_name: Option<String>,
+    pub asset_size: Option<u64>,
+    pub sha256: Option<String>,
+    pub offline: bool,
+    pub error: Option<String>,
+}
+
+fn parse_semver_tuple(raw: &str) -> Option<(u64, u64, u64)> {
+    let cleaned = raw.trim().trim_start_matches('v').trim_start_matches('V');
+    let base = cleaned.split(['-', '+']).next()?.trim();
+    let mut parts = base.split('.');
+    let major = parts.next()?.parse::<u64>().ok()?;
+    let minor = parts.next().unwrap_or("0").parse::<u64>().ok()?;
+    let patch = parts.next().unwrap_or("0").parse::<u64>().ok()?;
+    Some((major, minor, patch))
+}
+
+pub fn is_newer_version(current: &str, latest: &str) -> bool {
+    match (parse_semver_tuple(current), parse_semver_tuple(latest)) {
+        (Some(c), Some(l)) => l > c,
+        _ => false,
+    }
+}
+
+pub fn parse_github_release(current_version: &str, body: &serde_json::Value) -> UpdateCheckResult {
+    let tag = body
+        .get("tag_name")
+        .and_then(|v| v.as_str())
+        .unwrap_or(current_version);
+    let latest_version = tag.trim().trim_start_matches('v').trim_start_matches('V').to_string();
+    let release_url = body
+        .get("html_url")
+        .and_then(|v| v.as_str())
+        .unwrap_or("https://github.com/praveen2git/rsgit/releases/latest")
+        .to_string();
+    let release_notes = body
+        .get("body")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    let published_at = body
+        .get("published_at")
+        .and_then(|v| v.as_str())
+        .map(str::to_string);
+
+    let preferred_substr = if cfg!(windows) {
+        "win64"
+    } else if cfg!(target_os = "macos") {
+        "macos"
+    } else {
+        "linux"
+    };
+
+    let assets = body.get("assets").and_then(|v| v.as_array());
+    let picked = assets.and_then(|list| {
+        list.iter()
+            .find(|a| {
+                a.get("name")
+                    .and_then(|n| n.as_str())
+                    .map(|n| n.to_ascii_lowercase().contains(preferred_substr))
+                    .unwrap_or(false)
+            })
+            .or_else(|| list.first())
+    });
+
+    let download_url = picked
+        .and_then(|a| a.get("browser_download_url"))
+        .and_then(|v| v.as_str())
+        .map(str::to_string);
+    let asset_name = picked
+        .and_then(|a| a.get("name"))
+        .and_then(|v| v.as_str())
+        .map(str::to_string);
+    let asset_size = picked.and_then(|a| a.get("size")).and_then(|v| v.as_u64());
+    let sha256 = picked
+        .and_then(|a| a.get("digest"))
+        .and_then(|v| v.as_str())
+        .map(|d| d.strip_prefix("sha256:").unwrap_or(d).to_string());
+
+    UpdateCheckResult {
+        current_version: current_version.to_string(),
+        update_available: is_newer_version(current_version, &latest_version),
+        latest_version,
+        release_url,
+        release_notes,
+        published_at,
+        download_url,
+        asset_name,
+        asset_size,
+        sha256,
+        offline: false,
+        error: None,
+    }
+}
+
+#[derive(Deserialize)]
+struct UpdateCheckQuery {
+    silent: Option<String>,
+}
+
+async fn check_updates(Query(q): Query<UpdateCheckQuery>) -> ApiResult<serde_json::Value> {
+    let current = env!("CARGO_PKG_VERSION");
+    let silent = matches!(q.silent.as_deref(), Some("1") | Some("true"));
+    let client = match reqwest::Client::builder()
+        .timeout(Duration::from_secs(10))
+        .user_agent(format!("rsgit/{current}"))
+        .build()
+    {
+        Ok(c) => c,
+        Err(e) => {
+            if silent {
+                return Ok(Json(json!({
+                    "update": UpdateCheckResult {
+                        current_version: current.to_string(),
+                        latest_version: current.to_string(),
+                        update_available: false,
+                        release_url: "https://github.com/praveen2git/rsgit/releases/latest".to_string(),
+                        release_notes: String::new(),
+                        published_at: None,
+                        download_url: None,
+                        asset_name: None,
+                        asset_size: None,
+                        sha256: None,
+                        offline: true,
+                        error: Some(e.to_string()),
+                    }
+                })));
+            }
+            return Err(err_resp(StatusCode::BAD_GATEWAY, format!("HTTP client error: {e}")));
+        }
+    };
+
+    let resp = client
+        .get("https://api.github.com/repos/praveen2git/rsgit/releases/latest")
+        .header("Accept", "application/vnd.github+json")
+        .send()
+        .await;
+
+    let resp = match resp {
+        Ok(r) => r,
+        Err(e) => {
+            if silent {
+                return Ok(Json(json!({
+                    "update": UpdateCheckResult {
+                        current_version: current.to_string(),
+                        latest_version: current.to_string(),
+                        update_available: false,
+                        release_url: "https://github.com/praveen2git/rsgit/releases/latest".to_string(),
+                        release_notes: String::new(),
+                        published_at: None,
+                        download_url: None,
+                        asset_name: None,
+                        asset_size: None,
+                        sha256: None,
+                        offline: true,
+                        error: Some(e.to_string()),
+                    }
+                })));
+            }
+            return Err(err_resp(
+                StatusCode::BAD_GATEWAY,
+                format!("Could not reach GitHub Releases: {e}"),
+            ));
+        }
+    };
+
+    if !resp.status().is_success() {
+        let code = resp.status();
+        let msg = format!("GitHub Releases API returned HTTP {}", code.as_u16());
+        if silent {
+            return Ok(Json(json!({
+                "update": UpdateCheckResult {
+                    current_version: current.to_string(),
+                    latest_version: current.to_string(),
+                    update_available: false,
+                    release_url: "https://github.com/praveen2git/rsgit/releases/latest".to_string(),
+                    release_notes: String::new(),
+                    published_at: None,
+                    download_url: None,
+                    asset_name: None,
+                    asset_size: None,
+                    sha256: None,
+                    offline: true,
+                    error: Some(msg),
+                }
+            })));
+        }
+        return Err(err_resp(StatusCode::BAD_GATEWAY, msg));
+    }
+
+    let body: serde_json::Value = resp
+        .json()
+        .await
+        .map_err(|e| err_resp(StatusCode::BAD_GATEWAY, format!("Invalid release JSON: {e}")))?;
+    Ok(Json(json!({ "update": parse_github_release(current, &body) })))
 }
 
 async fn configure_master_password(

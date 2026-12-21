@@ -3,7 +3,7 @@ import { ArrowDown, ArrowUp, Copy, Download, KeyRound, Plus, RotateCcw, Sparkles
 import { api } from "../../api/client";
 import type { ExtendedPreferences, PatternToolEntry, ToolEntry } from "../../state/extendedPreferences";
 import { getDefaultToolsForPlatform, LOW_LEVEL_PROPERTIES } from "../../state/extendedPreferences";
-import { APP_NAME_WITH_VERSION, hostPlatform, persistUiSetting, pushToast, type HostingAccount } from "../../state/store";
+import { APP_NAME_WITH_VERSION, hostPlatform, persistUiSetting, pushToast, type HostingAccount, type UpdateCheckResult } from "../../state/store";
 import { Button, Input, StatusPill } from "../../components/Primitives";
 import { CHECK_ROW_STYLE, SECTION_HEADER_STYLE } from "./PreferencesCatalog";
 
@@ -758,7 +758,31 @@ export function ProxyPane({ ext, setExt }: { ext: ExtendedPreferences; setExt: (
 
 export function UpdatesPane({ ext, setExt }: { ext: ExtendedPreferences; setExt: (next: ExtendedPreferences) => void }) {
   const u = ext.updates;
+  const [checking, setChecking] = useState(false);
+  const [result, setResult] = useState<UpdateCheckResult | null>(null);
+  const [checkError, setCheckError] = useState<string | null>(null);
   const patch = (next: Partial<ExtendedPreferences["updates"]>) => setExt({ ...ext, updates: { ...u, ...next } });
+
+  const handleCheck = async () => {
+    setChecking(true);
+    setCheckError(null);
+    try {
+      const res = await api.checkUpdates(false);
+      setResult(res.update);
+      patch({ lastCheckedIso: new Date().toISOString().slice(0, 10) });
+      if (res.update.updateAvailable) {
+        pushToast("info", `rsgit ${res.update.latestVersion} is available (current: ${res.update.currentVersion})`);
+      } else {
+        pushToast("success", `${APP_NAME_WITH_VERSION} is up to date`);
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Failed to check for updates";
+      setCheckError(msg);
+      pushToast("error", msg);
+    } finally {
+      setChecking(false);
+    }
+  };
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
@@ -766,8 +790,8 @@ export function UpdatesPane({ ext, setExt }: { ext: ExtendedPreferences; setExt:
       <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
         {(
           [
-            ["auto", "Check and download updates automatically"],
-            ["check_only", "Check for updates only (manual download)"],
+            ["auto", "Check automatically on startup"],
+            ["check_only", "Check for updates manually only"],
             ["disabled", "Do not check for updates"],
           ] as const
         ).map(([val, label]) => (
@@ -797,15 +821,64 @@ export function UpdatesPane({ ext, setExt }: { ext: ExtendedPreferences; setExt:
           type="button"
           size="sm"
           variant="secondary"
-          onClick={() => {
-            patch({ lastCheckedIso: new Date().toISOString().slice(0, 10) });
-            pushToast("info", `${APP_NAME_WITH_VERSION} is up to date (local open-source build)`);
-          }}
+          disabled={checking}
+          onClick={() => void handleCheck()}
         >
-          Check Now
+          {checking ? "Checking..." : "Check Now"}
         </Button>
         <span style={{ color: "var(--color-text-muted)" }}>Last checked: {u.lastCheckedIso}</span>
       </div>
+      {checkError ? (
+        <div style={{ padding: "8px 10px", border: "1px solid var(--color-danger)", borderRadius: "var(--radius-sm)", fontSize: "12px", color: "var(--color-danger)" }}>
+          {checkError}
+        </div>
+      ) : null}
+      {result ? (
+        <div style={{ padding: "10px 12px", border: "1px solid var(--color-border)", borderRadius: "var(--radius-sm)", background: "var(--color-surface)", fontSize: "12px", display: "flex", flexDirection: "column", gap: "6px" }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px" }}>
+            <strong>
+              {result.updateAvailable
+                ? `Update available: rsgit v${result.latestVersion}`
+                : `Up to date (v${result.currentVersion})`}
+            </strong>
+            <StatusPill tone={result.updateAvailable ? "accent" : "success"}>
+              {result.updateAvailable ? `v${result.latestVersion}` : "Latest"}
+            </StatusPill>
+          </div>
+          {result.releaseNotes ? (
+            <div style={{ color: "var(--color-text-muted)", whiteSpace: "pre-wrap", maxHeight: "96px", overflowY: "auto" }}>
+              {result.releaseNotes}
+            </div>
+          ) : null}
+          {result.sha256 ? (
+            <div className="wb-mono" style={{ fontSize: "10.5px", color: "var(--color-text-muted)", overflowWrap: "anywhere" }}>
+              SHA-256: {result.sha256}
+            </div>
+          ) : null}
+          <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+            {result.updateAvailable && result.downloadUrl ? (
+              <a
+                href={result.downloadUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="wb-btn wb-btn-sm wb-btn-primary"
+                style={{ textDecoration: "none" }}
+              >
+                Download {result.assetName || "Release"}
+              </a>
+            ) : null}
+            <a
+              href={result.releaseUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="wb-btn wb-btn-sm wb-btn-secondary"
+              style={{ textDecoration: "none" }}
+            >
+              View Release Notes
+            </a>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

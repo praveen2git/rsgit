@@ -493,4 +493,32 @@ mod tests {
             "/home/dev/repo/a.txt"
         );
     }
+
+    #[test]
+    fn parses_github_release_and_compares_semver() {
+        assert!(routes::is_newer_version("1.0.0", "1.0.1"));
+        assert!(routes::is_newer_version("1.0.0", "v1.2.0"));
+        assert!(!routes::is_newer_version("1.0.0", "v1.0.0"));
+        assert!(!routes::is_newer_version("1.2.0", "1.1.9"));
+
+        let sample = serde_json::json!({
+            "tag_name": "v1.0.1",
+            "html_url": "https://github.com/praveen2git/rsgit/releases/tag/v1.0.1",
+            "body": "Bug fixes and faster graph rendering.",
+            "published_at": "2026-12-22T00:00:00Z",
+            "assets": [
+                {
+                    "name": "rsgit-win64-portable.zip",
+                    "size": 10500000,
+                    "digest": "sha256:abcdef123456",
+                    "browser_download_url": "https://github.com/praveen2git/rsgit/releases/download/v1.0.1/rsgit-win64-portable.zip"
+                }
+            ]
+        });
+        let parsed = routes::parse_github_release("1.0.0", &sample);
+        assert!(parsed.update_available);
+        assert_eq!(parsed.latest_version, "1.0.1");
+        assert_eq!(parsed.asset_name.as_deref(), Some("rsgit-win64-portable.zip"));
+        assert_eq!(parsed.sha256.as_deref(), Some("abcdef123456"));
+    }
 }

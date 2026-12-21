@@ -19,6 +19,7 @@ import type {
   ScannedRepo,
   StashEntry,
   SubscriptionRecord,
+  UpdateCheckResult,
   UserPreferences,
   WorkingTreeResponse,
   WorktreeEntry,
@@ -904,6 +905,11 @@ export const api = {
         body: JSON.stringify({ path }),
       }
     );
+  },
+
+  checkUpdates(silent = false) {
+    const qs = silent ? "?silent=1" : "";
+    return request<{ update: UpdateCheckResult }>(`/api/local/updates/check${qs}`);
   },
 };
 

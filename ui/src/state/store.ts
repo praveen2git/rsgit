@@ -301,6 +301,21 @@ export interface CommandOutputEntry {
   ok: boolean;
 }
 
+export interface UpdateCheckResult {
+  currentVersion: string;
+  latestVersion: string;
+  updateAvailable: boolean;
+  releaseUrl: string;
+  releaseNotes: string;
+  publishedAt: string | null;
+  downloadUrl: string | null;
+  assetName: string | null;
+  assetSize: number | null;
+  sha256: string | null;
+  offline: boolean;
+  error: string | null;
+}
+
 // Navigation, preferences & theme
 export const activeScreen = signal<ScreenId>("S02");
 export const themeMode = signal<"light" | "dark">("light");

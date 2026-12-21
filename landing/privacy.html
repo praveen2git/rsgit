@@ -13,20 +13,25 @@
 </head>
 <body style="font-family: var(--font-sans); background: var(--color-bg); color: var(--color-text); margin: 0; padding: var(--space-7) var(--space-5);">
   <main style="max-width: 720px; margin: 0 auto; line-height: 1.65;">
-    <p><a href="./index.html" style="color: var(--color-accent);">&larr; Back to rsgit</a></p>
+    <p><a href="./index.html" style="color: var(--color-accent); text-decoration: none; font-weight: 500;">&larr; Back to rsgit</a></p>
     <h1>Privacy Policy</h1>
-    <p style="color: var(--color-text-muted);">Effective date: 2026-12-17</p>
-    <h2>1. Local Repositories Stay Local</h2>
-    <p>rsgit executes Git reads, diffs, staging, commits, rebases, stashes, and blame locally on your machine. Your source code and commit histories are never uploaded to rsgit servers.</p>
-    <h2>2. Data Processors (Optional Cloud &amp; Billing Features)</h2>
+    <p style="color: var(--color-text-muted);">Effective date: 2026-12-21</p>
+
+    <h2>1. Local-First, No Telemetry</h2>
+    <p>rsgit is a free, MIT-licensed desktop Git client that runs entirely on your workstation. It sends no analytics, telemetry, crash reports, or background tracking data to any rsgit server.</p>
+
+    <h2>2. Local Data Storage</h2>
+    <p>Repository lists, preferences, and encrypted credential vault entries are stored locally in a SQLite database (<code>workbench.db</code>) inside your OS data directory—or under <code>./data/</code> when running in portable mode with an adjacent <code>rsgit.portable</code> file.</p>
+
+    <h2>3. External Requests You Control</h2>
     <ul>
-      <li><strong>Stripe:</strong> Processes subscription payments, invoices, and Customer Portal sessions when you purchase a Pro or Team plan.</li>
-      <li><strong>Resend:</strong> Delivers transactional receipts, renewal reminders, and team invites when email notifications are enabled.</li>
-      <li><strong>GitHub / GitLab / Bitbucket:</strong> Queried directly using tokens you explicitly provide to list repositories or sync/review pull requests.</li>
-      <li><strong>Hosting Provider:</strong> Hosts the static marketing site and optional SmartLink / webhook endpoints.</li>
+      <li><strong>Git remotes &amp; hosting providers:</strong> GitHub, GitLab, Bitbucket, and AWS CodeCommit are contacted directly from your machine only when you configure an account or run sync/PR actions.</li>
+      <li><strong>Update checks:</strong> Clicking <em>Check Now</em> in <em>Preferences &rarr; rsgit Updates</em> (or enabling automatic checks) queries the public GitHub Releases API (<code>api.github.com/repos/praveen2git/rsgit/releases/latest</code>).</li>
+      <li><strong>Local AI CLIs:</strong> If you opt into AI commit message generation, rsgit invokes your locally installed Codex or Claude CLI with the current diff.</li>
     </ul>
-    <h2>3. Account Deletion</h2>
-    <p>You can delete your local account data and stored tokens at any time via Preferences &rarr; Delete Account Data (<span style="font-family: var(--font-mono);">DELETE /api/local/account</span>).</p>
+
+    <h2>4. Deleting Local Data</h2>
+    <p>You can clear stored hosting tokens and local account data anytime from <em>Preferences</em> (or by deleting the local <code>data/</code> directory in portable mode).</p>
   </main>
 </body>
 </html>

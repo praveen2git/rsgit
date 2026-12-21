@@ -211,6 +211,19 @@ function App() {
           }
         }
         settingsHydratedRef.current = true;
+        if (extLoaded.updates.mode === "auto") {
+          api
+            .checkUpdates(true)
+            .then((res) => {
+              if (res.update.updateAvailable) {
+                pushToast(
+                  "info",
+                  `rsgit v${res.update.latestVersion} is available — open Preferences → rsgit Updates to download.`
+                );
+              }
+            })
+            .catch(() => {});
+        }
       })
       .catch((err) => {
         settingsHydratedRef.current = true;
