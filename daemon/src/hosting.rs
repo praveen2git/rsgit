@@ -1056,7 +1056,7 @@ pub async fn review_pull_request(
                 .bearer_auth(&account.token_secret)
                 .json(&serde_json::json!({
                     "event": "APPROVE",
-                    "body": body.unwrap_or("Approved from rsgit"),
+                    "body": body.unwrap_or("Approved from RSGit"),
                 }))
                 .send()
                 .await

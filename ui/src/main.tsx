@@ -218,7 +218,7 @@ function App() {
               if (res.update.updateAvailable) {
                 pushToast(
                   "info",
-                  `rsgit v${res.update.latestVersion} is available — open Preferences → rsgit Updates to download.`
+                  `RSGit v${res.update.latestVersion} is available. Open Preferences → RSGit Updates to download.`
                 );
               }
             })

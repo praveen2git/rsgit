@@ -275,7 +275,7 @@ export function Shell({
   }, [onRefresh, onOpenClone]);
 
   useEffect(() => {
-    document.title = activeRepo ? `${activeRepo.name} — ${APP_NAME_WITH_VERSION}` : APP_NAME_WITH_VERSION;
+    document.title = activeRepo ? `${activeRepo.name} - ${APP_NAME_WITH_VERSION}` : APP_NAME_WITH_VERSION;
   }, [activeRepo?.name]);
 
   useEffect(() => {
@@ -736,7 +736,7 @@ export function Shell({
                     type="button"
                     className="wb-ribbon-btn"
                     aria-label="Discover"
-                    title="Discover rsgit shortcuts and perspectives"
+                    title="Discover RSGit shortcuts and perspectives"
                     onClick={() => {
                       discoverModalOpen.value = true;
                     }}
@@ -785,7 +785,7 @@ export function Shell({
               <span>
                 {files.filter((f) => f.conflicted).length > 0
                   ? `${files.filter((f) => f.conflicted).length} conflicted file(s) remaining`
-                  : "All conflicts resolved — click Continue to finish"}
+                  : "All conflicts resolved. Click Continue to finish"}
               </span>
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
@@ -1034,14 +1034,14 @@ export function Shell({
 
       {discoverModalOpen.value ? (
         <Modal
-          title="Discover rsgit"
+          title="Discover RSGit"
           onClose={() => {
             discoverModalOpen.value = false;
           }}
         >
           <div style={{ display: "flex", flexDirection: "column", gap: "10px", fontSize: "12.5px" }}>
             <p style={{ margin: 0, color: "var(--color-text-muted)" }}>
-              Quick tips for getting the most out of rsgit:
+              Quick tips for getting the most out of RSGit:
             </p>
             <ul style={{ margin: 0, paddingLeft: "18px", display: "flex", flexDirection: "column", gap: "4px" }}>
               <li><strong>Perspectives:</strong> Switch between <em>Standard</em>, <em>Working Tree</em>, and <em>Log / Graph</em> in the top-right toolbar.</li>

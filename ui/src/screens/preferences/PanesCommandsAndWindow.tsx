@@ -265,7 +265,7 @@ export function CommandsPane({
             checked={c.refreshInBackground}
             onChange={(e) => patch({ refreshInBackground: (e.target as HTMLInputElement).checked })}
           />
-          <span>Refresh file system also while rsgit is in background</span>
+          <span>Refresh file system also while RSGit is in background</span>
         </label>
       </section>
 

@@ -1,7 +1,7 @@
 import { signal } from "@preact/signals";
 
 export const APP_VERSION = "1.0.0";
-export const APP_NAME_WITH_VERSION = `rsgit - ${APP_VERSION}`;
+export const APP_NAME_WITH_VERSION = `RSGit - ${APP_VERSION}`;
 
 export type ScreenId =
   | "S01"
@@ -545,7 +545,7 @@ export interface AccentPreset {
 }
 
 export const ACCENT_PRESETS: AccentPreset[] = [
-  { id: "rust", label: "rsgit Rust", light: "#b84414", dark: "#e06c3a", rowLight: "#fcede6", rowDark: "#382219" },
+  { id: "rust", label: "RSGit Rust", light: "#b84414", dark: "#e06c3a", rowLight: "#fcede6", rowDark: "#382219" },
   { id: "classic", label: "Classic Blue", light: "#0b5cad", dark: "#4da3ff", rowLight: "#dcebfa", rowDark: "#253b54" },
   { id: "forest", label: "Emerald Forest", light: "#167342", dark: "#34b872", rowLight: "#e3f5ec", rowDark: "#1c3829" },
   { id: "violet", label: "Royal Indigo", light: "#6d28d9", dark: "#a78bfa", rowLight: "#ede9fe", rowDark: "#2c2246" },

@@ -89,7 +89,7 @@ export async function runSyncOp(
     if (conflicted || res.refs.mergeState !== "none") {
       conflictFilePath.value = conflicted?.path ?? null;
       activeScreen.value = "S10";
-      pushToast("info", `${res.refs.mergeState.toUpperCase()} conflict — resolve files and click Continue`);
+      pushToast("info", `${res.refs.mergeState.toUpperCase()} conflict. Resolve files and click Continue`);
     } else {
       pushToast("success", res.summary || `${op} succeeded`);
     }
@@ -165,7 +165,7 @@ export async function runStashEntryOp(
     if (res.status.files.some((f) => f.conflicted)) {
       conflictFilePath.value = res.status.files.find((f) => f.conflicted)?.path ?? null;
       activeScreen.value = "S10";
-      pushToast("error", "Stash caused conflicts — opened Conflict Solver");
+      pushToast("error", "Stash caused conflicts. Opened Conflict Solver");
     } else {
       pushToast("success", `Stash ${action}ed`);
     }

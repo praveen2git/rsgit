@@ -617,7 +617,7 @@ export function LogGraphWindow() {
                       if (res.status.files.some((f) => f.conflicted) || res.refs.mergeState !== "none") {
                         conflictFilePath.value = res.status.files.find((f) => f.conflicted)?.path ?? null;
                         activeScreen.value = "S10";
-                        pushToast("info", "Cherry-pick caused conflicts — resolve in Conflict Solver");
+                        pushToast("info", "Cherry-pick caused conflicts. Resolve in Conflict Solver");
                       } else {
                         pushToast("success", `Cherry-picked ${selectedCommit.shortOid}`);
                       }
@@ -649,7 +649,7 @@ export function LogGraphWindow() {
                       if (res.status.files.some((f) => f.conflicted) || res.refs.mergeState !== "none") {
                         conflictFilePath.value = res.status.files.find((f) => f.conflicted)?.path ?? null;
                         activeScreen.value = "S10";
-                        pushToast("info", "Merge caused conflicts — resolve in Conflict Solver");
+                        pushToast("info", "Merge caused conflicts. Resolve in Conflict Solver");
                       } else {
                         pushToast("success", `Merged ${selectedCommit.shortOid}`);
                       }

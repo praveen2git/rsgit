@@ -44,7 +44,7 @@ pub struct Repository {
     pub last_opened_at: Option<String>,
 }
 
-/// Public projection of a hosting account — token_secret is NEVER serialized to clients.
+/// Public projection of a hosting account - token_secret is NEVER serialized to clients.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HostingAccountView {

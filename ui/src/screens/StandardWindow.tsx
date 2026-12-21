@@ -231,7 +231,7 @@ export function StandardWindow({
       if ((action === "merge" || action === "rebase") && (res.status.files.some((f) => f.conflicted) || res.refs.mergeState !== "none")) {
         conflictFilePath.value = res.status.files.find((f) => f.conflicted)?.path ?? null;
         activeScreen.value = "S10";
-        pushToast("info", `${action} conflicts detected — resolve files and click Continue`);
+        pushToast("info", `${action} conflicts detected. Resolve files and click Continue`);
       } else {
         pushToast("success", res.summary || `${action}: ${name}`);
       }

@@ -1,4 +1,4 @@
-# rsgit
+# RSGit
 
 Fast, lightweight, MIT-licensed desktop Git GUI workbench built with Rust (`gix`, `axum`, `imara-diff`, `rusqlite`), Preact (`@preact/signals`), and native WebView (`tao` + `wry` WebView2 / WebKitGTK).
 
@@ -45,4 +45,4 @@ npx playwright test
 
 ## License
 
-MIT — see [LICENSE](./LICENSE).
+MIT - see [LICENSE](./LICENSE).

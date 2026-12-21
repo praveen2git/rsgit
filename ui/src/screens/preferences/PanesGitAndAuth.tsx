@@ -48,7 +48,7 @@ export function GitExecutablePane({
     <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
       <h2 style={{ margin: 0, fontSize: "16px", fontWeight: 600 }}>Git Executable</h2>
       <p style={{ margin: 0, fontSize: "12px", color: "var(--color-text-muted)" }}>
-        Provide the Git command line executable used by rsgit for mutations, LFS, and signing.
+        Provide the Git command line executable used by RSGit for mutations, LFS, and signing.
       </p>
 
       <label style={CHECK_ROW_STYLE}>
@@ -125,7 +125,7 @@ export function GitExecutablePane({
             checked={g.useInternalAuth}
             onChange={(e) => patch({ useInternalAuth: (e.target as HTMLInputElement).checked })}
           />
-          <span>Use rsgit for authentication (override external credential.helper)</span>
+          <span>Use RSGit for authentication (override external credential.helper)</span>
         </label>
         <label style={{ ...CHECK_ROW_STYLE, paddingLeft: "22px", opacity: g.useInternalAuth ? 1 : 0.6 }}>
           <input
@@ -134,7 +134,7 @@ export function GitExecutablePane({
             checked={g.configureNewClonesCredentialHelper}
             onChange={(e) => patch({ configureNewClonesCredentialHelper: (e.target as HTMLInputElement).checked })}
           />
-          <span>Configure newly cloned repository to use rsgit credential helper on CLI</span>
+          <span>Configure newly cloned repository to use RSGit credential helper on CLI</span>
         </label>
         <label style={CHECK_ROW_STYLE}>
           <input
@@ -466,7 +466,7 @@ export function AuthenticationPane({
           }
         >
           <option value="system">System SSH</option>
-          <option value="openssh">OpenSSH (rsgit managed)</option>
+          <option value="openssh">OpenSSH (RSGit managed)</option>
           <option value="putty">PuTTY / Pageant</option>
         </select>
       </div>

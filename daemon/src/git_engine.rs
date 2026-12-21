@@ -3366,13 +3366,13 @@ pub fn open_external_tool(target_path: &str, tool: &str) -> Result<String, Strin
             }
             "terminal" => Command::new("cmd.exe")
                 .creation_flags(CREATE_NO_WINDOW)
-                .args(["/C", "start", "rsgit Terminal", "/D"])
+                .args(["/C", "start", "RSGit Terminal", "/D"])
                 .arg(&dir)
                 .args(["cmd.exe", "/K"])
                 .spawn(),
             "powershell" => Command::new("cmd.exe")
                 .creation_flags(CREATE_NO_WINDOW)
-                .args(["/C", "start", "rsgit PowerShell", "/D"])
+                .args(["/C", "start", "RSGit PowerShell", "/D"])
                 .arg(&dir)
                 .args(["powershell.exe", "-NoExit"])
                 .spawn(),
@@ -3385,7 +3385,7 @@ pub fn open_external_tool(target_path: &str, tool: &str) -> Result<String, Strin
                     } else {
                         Command::new("cmd.exe")
                             .creation_flags(CREATE_NO_WINDOW)
-                            .args(["/C", "start", "rsgit Git-Shell", "/D"])
+                            .args(["/C", "start", "RSGit Git-Shell", "/D"])
                             .arg(&dir)
                             .arg(&shell_bin)
                             .args(["--login", "-i"])
@@ -3430,7 +3430,7 @@ pub fn open_external_tool(target_path: &str, tool: &str) -> Result<String, Strin
                 .spawn(),
             _ => Command::new("cmd.exe")
                 .creation_flags(CREATE_NO_WINDOW)
-                .args(["/C", "start", "rsgit Open"])
+                .args(["/C", "start", "RSGit Open"])
                 .arg(&effective)
                 .spawn(),
         };

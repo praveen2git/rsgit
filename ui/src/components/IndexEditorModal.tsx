@@ -123,7 +123,7 @@ export function IndexEditorModal({
         <div className="wb-pane-header">
           <span>{title}</span>
           <StatusPill tone={isUnstage ? "success" : "accent"}>
-            {data ? `${data.hunks.length} hunk${data.hunks.length === 1 ? "" : "s"}` : "—"}
+            {data ? `${data.hunks.length} hunk${data.hunks.length === 1 ? "" : "s"}` : "-"}
           </StatusPill>
         </div>
         <div style={{ flex: 1, overflowY: "auto" }}>

@@ -174,7 +174,7 @@ export const PREF_TREE: PrefTreeNode[] = [
   },
   {
     id: "updates",
-    label: "rsgit Updates",
+    label: "RSGit Updates",
     depth: 0,
     keywords: "updates version check download release",
   },

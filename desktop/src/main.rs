@@ -130,7 +130,7 @@ fn main() {
 
     let started = rt
         .block_on(start_daemon(config))
-        .expect("Failed to start embedded rsgit engine");
+        .expect("Failed to start embedded RSGit engine");
     let app_url = started.url.clone();
 
     rt.spawn(async move {
@@ -138,7 +138,7 @@ fn main() {
     });
 
     let mut builder = WindowBuilder::new()
-        .with_title(format!("rsgit - {}", env!("CARGO_PKG_VERSION")))
+        .with_title(format!("RSGit - {}", env!("CARGO_PKG_VERSION")))
         .with_inner_size(LogicalSize::new(1380.0, 860.0))
         .with_min_inner_size(LogicalSize::new(960.0, 620.0));
     if let Some(icon) = build_app_icon() {
@@ -146,7 +146,7 @@ fn main() {
     }
     let window = builder
         .build(&event_loop)
-        .expect("Failed to create rsgit desktop window");
+        .expect("Failed to create RSGit desktop window");
 
     let mut web_context = WebContext::new(portable_webview_dir());
     let _webview = WebViewBuilder::with_web_context(&mut web_context)

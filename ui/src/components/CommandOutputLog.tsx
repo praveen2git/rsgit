@@ -105,7 +105,7 @@ export function CommandOutputLog({
                       flex: 1,
                     }}
                   >
-                    &mdash; {headline}
+                    - {headline}
                   </span>
                 ) : null}
               </div>

@@ -771,7 +771,7 @@ export function UpdatesPane({ ext, setExt }: { ext: ExtendedPreferences; setExt:
       setResult(res.update);
       patch({ lastCheckedIso: new Date().toISOString().slice(0, 10) });
       if (res.update.updateAvailable) {
-        pushToast("info", `rsgit ${res.update.latestVersion} is available (current: ${res.update.currentVersion})`);
+        pushToast("info", `RSGit ${res.update.latestVersion} is available (current: ${res.update.currentVersion})`);
       } else {
         pushToast("success", `${APP_NAME_WITH_VERSION} is up to date`);
       }
@@ -786,7 +786,7 @@ export function UpdatesPane({ ext, setExt }: { ext: ExtendedPreferences; setExt:
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
-      <h2 style={{ margin: 0, fontSize: "16px", fontWeight: 600 }}>rsgit Updates</h2>
+      <h2 style={{ margin: 0, fontSize: "16px", fontWeight: 600 }}>RSGit Updates</h2>
       <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
         {(
           [
@@ -838,7 +838,7 @@ export function UpdatesPane({ ext, setExt }: { ext: ExtendedPreferences; setExt:
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px" }}>
             <strong>
               {result.updateAvailable
-                ? `Update available: rsgit v${result.latestVersion}`
+                ? `Update available: RSGit v${result.latestVersion}`
                 : `Up to date (v${result.currentVersion})`}
             </strong>
             <StatusPill tone={result.updateAvailable ? "accent" : "success"}>
@@ -891,7 +891,7 @@ export function PrivacyPane({ ext, setExt }: { ext: ExtendedPreferences; setExt:
     <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
       <h2 style={{ margin: 0, fontSize: "16px", fontWeight: 600 }}>Privacy</h2>
       <p style={{ margin: 0, fontSize: "12px", color: "var(--color-text-muted)" }}>
-        rsgit runs completely locally on your workstation and sends no background telemetry by default.
+        RSGit runs completely locally on your workstation and sends no background telemetry by default.
       </p>
       <label style={CHECK_ROW_STYLE}>
         <input type="checkbox" checked={pr.sendUsageStats} onChange={(e) => patch({ sendUsageStats: (e.target as HTMLInputElement).checked })} />

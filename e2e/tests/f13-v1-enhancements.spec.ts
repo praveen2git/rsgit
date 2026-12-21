@@ -49,11 +49,11 @@ test.describe("F13 rsgit 1.0.0 branding, diff stats, reflog, image compare, comp
     fs.writeFileSync(path.join(repo, "icon.png"), Buffer.from(TINY_PNG_BASE64_B, "base64"));
 
     await page.goto(daemon.url);
-    await expect(page).toHaveTitle(/rsgit - 1\.0\.0/);
-    await expect(page.getByText(/rsgit - 1\.0\.0/i)).toBeVisible();
+    await expect(page).toHaveTitle(/RSGit - 1\.0\.0/);
+    await expect(page.getByText(/RSGit - 1\.0\.0/i)).toBeVisible();
 
     await registerRepoThroughUI(page, repo);
-    await expect(page).toHaveTitle(/v1-repo — rsgit - 1\.0\.0/);
+    await expect(page).toHaveTitle(/v1-repo - RSGit - 1\.0\.0/);
 
     // 1. Per-file +/- counts in Standard Window
     await expect(page.getByLabel(/\+2 additions, -1 deletions/i)).toBeVisible();

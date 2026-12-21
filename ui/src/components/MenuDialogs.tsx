@@ -854,20 +854,20 @@ export function MenuActionDialogs() {
   }
 
   return (
-    <Modal title={`${APP_NAME_WITH_VERSION} — Keyboard Shortcuts & Reference`} onClose={close}>
+    <Modal title={`${APP_NAME_WITH_VERSION} - Keyboard Shortcuts & Reference`} onClose={close}>
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px 16px", fontSize: "12px" }}>
-        <div><strong>Ctrl+K</strong> — Focus Commit Summary</div>
-        <div><strong>Ctrl+O</strong> — Open Repository</div>
-        <div><strong>Ctrl+Shift+O</strong> — Clone Repository</div>
-        <div><strong>F5</strong> — Refresh Repository</div>
-        <div><strong>F4</strong> — Show Changes (Compare)</div>
-        <div><strong>Shift+F4</strong> — Compare with Working Tree</div>
-        <div><strong>Ctrl+L</strong> — File Log Filter</div>
-        <div><strong>Ctrl+Shift+L</strong> — Blame / Investigate</div>
-        <div><strong>Alt+Up / Alt+Down</strong> — Child / Parent Commit</div>
-        <div><strong>Ctrl+,</strong> — Preferences</div>
-        <div><strong>Alt+Enter</strong> — Repository Settings</div>
-        <div><strong>Space (in Branches)</strong> — Toggle Graph Filter</div>
+        <div><strong>Ctrl+K</strong>: Focus Commit Summary</div>
+        <div><strong>Ctrl+O</strong>: Open Repository</div>
+        <div><strong>Ctrl+Shift+O</strong>: Clone Repository</div>
+        <div><strong>F5</strong>: Refresh Repository</div>
+        <div><strong>F4</strong>: Show Changes (Compare)</div>
+        <div><strong>Shift+F4</strong>: Compare with Working Tree</div>
+        <div><strong>Ctrl+L</strong>: File Log Filter</div>
+        <div><strong>Ctrl+Shift+L</strong>: Blame / Investigate</div>
+        <div><strong>Alt+Up / Alt+Down</strong>: Child / Parent Commit</div>
+        <div><strong>Ctrl+,</strong>: Preferences</div>
+        <div><strong>Alt+Enter</strong>: Repository Settings</div>
+        <div><strong>Space (in Branches)</strong>: Toggle Graph Filter</div>
       </div>
       <div style={{ display: "flex", justifyContent: "flex-end", marginTop: "12px" }}>
         <Button variant="primary" onClick={close}>
