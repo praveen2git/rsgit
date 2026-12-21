@@ -1,0 +1,16 @@
+[package]
+name = "rsgit"
+version = "1.0.0"
+edition = "2021"
+
+[[bin]]
+name = "rsgit"
+path = "src/main.rs"
+
+[dependencies]
+rsgit-daemon = { path = "../daemon" }
+tokio = { version = "1", features = ["rt-multi-thread"] }
+tao = "0.31"
+wry = "0.48"
+rfd = { version = "0.15", default-features = false, features = ["gtk3"] }
+open = "5"

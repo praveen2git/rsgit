@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>rsgit — Full Git Workbench Power in ~14 MB of RAM</title>
+  <meta name="description" content="Commit graph rails, hunk/line staging, and a 3-way conflict solver powered by Rust for Linux, macOS, and Windows." />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="rsgit — Full Git Workbench Power in ~14 MB of RAM" />
+  <meta property="og:description" content="Commit graph rails, hunk/line staging, and a 3-way conflict solver powered by Rust without JVM or Electron memory bloat." />
+  <meta property="og:image" content="./assets/S04.png" />
+  <link rel="stylesheet" href="./tokens.css" />
+  <link
+    rel="icon"
+    type="image/svg+xml"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none'%3E%3Crect x='2' y='2' width='20' height='20' rx='5' fill='%23b84414'/%3E%3Cpath d='M8.25 17V7h4.25a2.85 2.85 0 0 1 0 5.7H8.25M12.25 12.7L15.75 17' stroke='%23ffffff' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"
+  />
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: var(--font-sans);
+      font-size: var(--text-md);
+      line-height: 1.6;
+      background: var(--color-bg);
+      color: var(--color-text);
+    }
+    a { color: var(--color-accent); }
+    .wrap { max-width: 1080px; margin: 0 auto; padding: 0 var(--space-5); }
+    header {
+      border-bottom: 1px solid var(--color-border);
+      background: var(--color-surface);
+    }
+    nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 60px;
+      gap: var(--space-4);
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-2);
+      font-weight: 700;
+      font-size: var(--text-lg);
+      text-decoration: none;
+      color: var(--color-text);
+    }
+    .nav-links { display: flex; gap: var(--space-5); align-items: center; font-size: var(--text-sm); }
+    .nav-links a:not(.btn) { text-decoration: none; color: var(--color-text-muted); font-weight: 500; }
+    .nav-links a:not(.btn):hover { color: var(--color-text); }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 10px var(--space-5);
+      border-radius: var(--radius-md);
+      font-weight: 600;
+      font-size: var(--text-md);
+      text-decoration: none;
+      border: 1px solid transparent;
+      cursor: pointer;
+    }
+    .btn-primary { background: var(--color-accent); color: var(--color-on-accent); }
+    .btn-secondary { background: var(--color-surface-elevated); color: var(--color-text); border-color: var(--color-border-input); }
+    .hero { padding: 64px 0 var(--space-8); text-align: center; }
+    .hero h1 { font-size: clamp(28px, 4vw, 44px); line-height: 1.15; margin: 0 auto var(--space-4); max-width: 780px; }
+    .hero p { color: var(--color-text-muted); max-width: 660px; margin: 0 auto var(--space-6); font-size: var(--text-lg); }
+    .shot {
+      margin-top: var(--space-6);
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+      box-shadow: var(--shadow-pop);
+      background: var(--color-surface);
+    }
+    .shot img { width: 100%; height: auto; display: block; }
+    section { padding: var(--space-8) 0; border-top: 1px solid var(--color-border); }
+    h2 { font-size: var(--text-xl); margin: 0 0 var(--space-4); }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: var(--space-5); }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-5); }
+    .card {
+      background: var(--color-surface);
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-md);
+      padding: var(--space-5);
+      box-shadow: var(--shadow-card);
+    }
+    .card h3 { margin: 0 0 var(--space-2); font-size: var(--text-lg); }
+    .card p, .card li { color: var(--color-text-muted); font-size: var(--text-base); }
+    .price { font-size: var(--text-display); font-weight: 700; margin: var(--space-2) 0; }
+    .faq-item { margin-bottom: var(--space-4); }
+    .faq-item h3 { margin: 0 0 var(--space-1); font-size: var(--text-md); }
+    .faq-item p { margin: 0; color: var(--color-text-muted); font-size: var(--text-base); }
+    footer {
+      border-top: 1px solid var(--color-border);
+      background: var(--color-surface);
+      padding: var(--space-6) 0;
+      font-size: var(--text-sm);
+      color: var(--color-text-muted);
+    }
+    .footer-inner { display: flex; justify-content: space-between; flex-wrap: wrap; gap: var(--space-4); }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <nav aria-label="Primary navigation">
+        <a href="./index.html" class="brand">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <rect x="2" y="2" width="20" height="20" rx="5" fill="#b84414" />
+            <path d="M8.25 17V7h4.25a2.85 2.85 0 0 1 0 5.7H8.25M12.25 12.7L15.75 17" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+          <span>rsgit</span>
+        </a>
+        <div class="nav-links">
+          <a href="#features">Features</a>
+          <a href="#pricing">Pricing</a>
+          <a href="#faq">FAQ</a>
+          <a href="#get-started" class="btn btn-primary" style="padding: 6px var(--space-4); font-size: var(--text-sm);">Get Started</a>
+        </div>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <div class="wrap">
+      <section class="hero" style="border-top: none;">
+        <h1>Full Git workbench power in ~14 MB of RAM</h1>
+        <p>
+          Commit graph rails, hunk/line staging, interactive rebase, and a 3-way conflict solver powered by Rust &mdash; built for Linux, macOS, and Windows without JVM or Electron bloat.
+        </p>
+        <div style="display: flex; justify-content: center; gap: var(--space-3); flex-wrap: wrap;">
+          <a href="#get-started" class="btn btn-primary">Run rsgit Locally</a>
+          <a href="#features" class="btn btn-secondary">Inspect the Architecture</a>
+        </div>
+        <div class="shot">
+          <img src="./assets/S04.png" alt="rsgit Standard Workbench showing branch controls, staged files, unified diff with hunk staging, and commit panel" />
+        </div>
+      </section>
+
+      <section aria-labelledby="problem-heading">
+        <h2 id="problem-heading">Why we built rsgit</h2>
+        <div class="grid-2">
+          <div class="card">
+            <h3>Heavy runtimes slow down everyday Git work</h3>
+            <p>
+              Traditional desktop Git clients run inside 250&ndash;500 MB JVM or Chromium wrappers that stall on large repositories and steal memory from your compiler, tests, and editor.
+            </p>
+          </div>
+          <div class="card">
+            <h3>Scattered windows and subscription lock-in</h3>
+            <p>
+              Juggling separate windows across 10 microservices or losing perpetual licensing behind mandatory subscriptions gets in the way of shipping code.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section aria-labelledby="how-heading">
+        <h2 id="how-heading">How it works</h2>
+        <div class="grid-3">
+          <div class="card">
+            <h3>1. Open local repos in one tab</h3>
+            <p>Register existing `.git` folders or clone from connected GitHub/GitLab accounts with group filters and favorites.</p>
+          </div>
+          <div class="card">
+            <h3>2. Stage hunks and resolve conflicts</h3>
+            <p>Inspect unified or side-by-side diffs with block move highlighting, stage exact lines, and resolve 3-way merge markers cleanly.</p>
+          </div>
+          <div class="card">
+            <h3>3. Scroll 100k-commit rails</h3>
+            <p>Rust pre-computes branch rail geometry and streams only the visible viewport slice to keep browser memory flat.</p>
+          </div>
+        </div>
+      </section>
+
+      <section id="features" aria-labelledby="features-heading">
+        <h2 id="features-heading">Built to stay fast under real load</h2>
+        <div class="grid-2">
+          <div class="card">
+            <h3>~14 MB Rust Engine (<span style="font-family:var(--font-mono);">gix</span> + <span style="font-family:var(--font-mono);">imara-diff</span>)</h3>
+            <p>
+              Memory-mapped packfiles, 2 MB / binary / 4 KB minified-line guards, and per-repo <span style="font-family:var(--font-mono);">RepoMutex</span> locking eliminate <span style="font-family:var(--font-mono);">index.lock</span> races.
+            </p>
+            <div class="shot" style="margin-top: var(--space-3);">
+              <img src="./assets/S06.png" alt="rsgit Log and Graph view displaying server-computed branch rails and commit file inspection" />
+            </div>
+          </div>
+          <div class="card">
+            <h3>3-Way Conflict Solver &amp; Linked Worktrees</h3>
+            <p>
+              Compare Ours, Working, Theirs, and Base side by side, accept chunks with one click, manage stashes per file, inspect virtualized Blame, and add isolated worktrees.
+            </p>
+            <div class="shot" style="margin-top: var(--space-3);">
+              <img src="./assets/S10.png" alt="rsgit 3-way Conflict Solver comparing Ours, Working Tree, and Theirs panes" />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="pricing" aria-labelledby="pricing-heading">
+        <h2 id="pricing-heading">Straightforward pricing</h2>
+        <div class="grid-3">
+          <div class="card">
+            <h3>Personal &amp; OSS</h3>
+            <div class="price">$0</div>
+            <p>For hobbyists, students, and open-source contributors.</p>
+            <ul>
+              <li>Full local Git workbench offline forever</li>
+              <li>Log/Graph, Hunk/Line Staging, Conflict Solver</li>
+              <li>Blame, Stashes, Worktrees &amp; Submodules</li>
+            </ul>
+          </div>
+          <div class="card" style="border-color: var(--color-accent);">
+            <h3>Pro Solo</h3>
+            <div class="price">$4 <span style="font-size: var(--text-base); font-weight: 400; color: var(--color-text-muted);">/ mo ($39/yr)</span></div>
+            <p>Commercial solo use — or <strong>$49 perpetual</strong> (1 yr updates).</p>
+            <ul>
+              <li>Everything in Personal &amp; OSS</li>
+              <li>GitHub, GitLab &amp; Bitbucket PR workflows</li>
+              <li>Shareable SmartLinks &amp; 1-click portal cancel</li>
+            </ul>
+          </div>
+          <div class="card">
+            <h3>Team</h3>
+            <div class="price">$8 <span style="font-size: var(--text-base); font-weight: 400; color: var(--color-text-muted);">/ seat / mo</span></div>
+            <p>For engineering teams ($79/seat/yr).</p>
+            <ul>
+              <li>Everything in Pro Solo</li>
+              <li>Shared SmartLinks across repositories</li>
+              <li>Centralized Stripe billing &amp; priority support</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <section id="faq" aria-labelledby="faq-heading">
+        <h2 id="faq-heading">Frequently asked questions</h2>
+        <div class="faq-item">
+          <h3>Does rsgit work offline?</h3>
+          <p>Yes. Every local Git operation &mdash; status, diffs, hunk staging, commits, commit graph, interactive rebase, stashes, blame, and 3-way conflict resolution &mdash; runs locally offline.</p>
+        </div>
+        <div class="faq-item">
+          <h3>Can I keep my existing Git config, hooks, and SSH keys?</h3>
+          <p>Yes. rsgit opens your existing repositories in place and delegates writes, hooks, and SSH authentication to your system <span style="font-family:var(--font-mono);">git</span> binary.</p>
+        </div>
+        <div class="faq-item">
+          <h3>How does Browser-Tab Mode stay secure on localhost?</h3>
+          <p>The daemon binds strictly to <span style="font-family:var(--font-mono);">127.0.0.1</span>, checks <span style="font-family:var(--font-mono);">Host</span> and <span style="font-family:var(--font-mono);">Origin</span> headers to block DNS rebinding, and strips the one-time session hash token via <span style="font-family:var(--font-mono);">history.replaceState</span>.</p>
+        </div>
+      </section>
+
+      <section id="get-started" aria-labelledby="cta-heading" style="text-align: center;">
+        <h2 id="cta-heading">Keep your RAM for your compiler.</h2>
+        <p style="color: var(--color-text-muted); margin: 0 0 var(--space-4);">
+          Build from <span style="font-family:var(--font-mono);">clone/daemon</span> with Cargo and launch on <span style="font-family:var(--font-mono);">127.0.0.1</span>.
+        </p>
+        <a href="#pricing" class="btn btn-primary">Download rsgit</a>
+      </section>
+    </div>
+  </main>
+
+  <footer>
+    <div class="wrap footer-inner">
+      <span>rsgit &mdash; Rust-Powered Git Workbench</span>
+      <div style="display: flex; gap: var(--space-4);">
+        <a href="./privacy.html">Privacy Policy</a>
+        <a href="./terms.html">Terms of Service</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>
