@@ -1,5 +1,5 @@
 import type { ComponentChildren } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import {
   Archive,
   ArrowDown,
@@ -161,6 +161,28 @@ export function Shell({
     setDontAskPushAgain(false);
     setPushModalOpen(true);
   };
+
+  const topbarRef = useRef<HTMLDivElement>(null);
+  // Runs on every render: tabs, sync counts and the screen all change the widths.
+  useLayoutEffect(() => {
+    const fit = () => {
+      const row = topbarRef.current;
+      const tabs = row?.querySelector(".wb-tabbar");
+      if (!row || !tabs) return;
+      const scrolled = tabs.scrollLeft;
+      row.classList.remove("compact");
+      row.classList.toggle("compact", tabs.scrollWidth > tabs.clientWidth);
+      tabs.scrollLeft = scrolled;
+    };
+    fit();
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  });
+  useLayoutEffect(() => {
+    topbarRef.current
+      ?.querySelector(".wb-tab.active")
+      ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [activeRepoId.value, activeScreen.value, openTabIds.value]);
 
   const closeRepoTab = (repoIdToClose: string) => {
     openTabIds.value = openTabIds.value.filter((id) => id !== repoIdToClose);
@@ -488,10 +510,13 @@ export function Shell({
         />
 
         {/* Row 2: Repo Tabs + Compact Inline Action Bar */}
-        <div className="wb-topbar-row">
+        <div className="wb-topbar-row" ref={topbarRef}>
           <nav
             className="wb-tabbar"
             aria-label="Open repositories"
+            onWheel={(e) => {
+              if (!e.deltaX) e.currentTarget.scrollLeft += e.deltaY;
+            }}
             style={{ background: "transparent", borderBottom: "none", height: "32px", minWidth: 0, flex: "1 1 auto" }}
           >
             <button

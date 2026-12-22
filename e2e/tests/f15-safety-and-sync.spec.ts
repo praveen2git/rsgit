@@ -153,6 +153,36 @@ test.describe("F15 destructive actions ask first, sync follows the upstream", ()
     await expect.poll(() => git(repo, "remote")).toBe("");
   });
 
+  test("Commit-all mode commits only what is staged when the shown status is out of date", async ({ page }) => {
+    test.setTimeout(60_000);
+    const repo = createSeedRepo(daemon.tmpDir, "stale-repo");
+    fs.writeFileSync(path.join(repo, "app.txt"), "staged on purpose\n");
+    fs.writeFileSync(path.join(repo, "private.txt"), "not for this commit\n");
+
+    await page.goto(daemon.url);
+    await registerRepoThroughUI(page, repo);
+    await page.getByRole("button", { name: /preferences/i }).click();
+    const prefs = page.getByRole("dialog", { name: /preferences & settings/i });
+    await prefs.getByRole("button", { name: "Log and Working Tree window", exact: true }).click();
+    await prefs.getByLabel(/commit all, including untracked files/i).check();
+    await prefs.getByRole("button", { name: "OK", exact: true }).click();
+    await expect(page.getByLabel("Stage app.txt")).not.toBeChecked();
+    await page.getByPlaceholder(/commit summary/i).fill("only app");
+
+    // Hold every status answer, so the app still shows 0 staged after git add.
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route("**/api/local/repos/*/status", async (route) => {
+      await held;
+      await route.continue();
+    });
+    git(repo, "add", "app.txt");
+    await page.getByRole("button", { name: /^commit$/i }).click();
+    release();
+    await expect.poll(() => git(repo, "log", "-1", "--format=%s"), { timeout: 15_000 }).toBe("only app");
+    expect(git(repo, "show", "--name-only", "--format=", "HEAD")).toBe("app.txt");
+  });
+
   test("Synchronize pushes, and a push to a differently named upstream asks first", async ({ page }) => {
     test.setTimeout(60_000);
     const repo = createSeedRepo(daemon.tmpDir, "sync-repo");

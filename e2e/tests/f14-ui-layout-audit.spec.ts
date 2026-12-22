@@ -86,6 +86,40 @@ test.describe("F14 UI layout bounds, header clipping, dropdown sizing, and Stand
     }
   });
 
+  test("Seven open repositories never hide toolbar buttons or the active tab", async ({ page }) => {
+    test.setTimeout(60_000);
+    await page.goto(daemon.url);
+    const names = ["CIB-EVAS", "CIB-QA", "ai-agent", "revamp", "revamp-ai", "cinboxv2live", "cinboxv2stage"];
+    for (const name of names) {
+      const repo = createSeedRepo(daemon.tmpDir, name);
+      await page.getByRole("button", { name: "Repositories", exact: true }).click();
+      await registerRepoThroughUI(page, repo);
+    }
+    const tabs = page.getByRole("navigation", { name: "Open repositories" });
+    for (const width of [1920, 1536, 1366, 1254, 1024, 390]) {
+      await page.setViewportSize({ width, height: 700 });
+      for (const active of [names[0], names[6]]) {
+        await tabs.getByRole("button", { name: active, exact: true }).click();
+        const bad = await page.evaluate(() => {
+          const outside = (el: Element, box: DOMRect) => {
+            const r = el.getBoundingClientRect();
+            return r.left < box.left - 1 || r.right > box.right + 1;
+          };
+          const bar = document.querySelector(".wb-tabbar")!;
+          const ribbon = document.querySelector(".wb-ribbon")!;
+          const view = document.documentElement.getBoundingClientRect();
+          const hidden = [...ribbon.querySelectorAll("button")]
+            .filter((b) => outside(b, ribbon.getBoundingClientRect()) || outside(b, view))
+            .map((b) => b.getAttribute("aria-label"));
+          if (outside(bar.querySelector(".wb-tab.active")!, bar.getBoundingClientRect())) hidden.push("active tab");
+          if (bar.scrollHeight > bar.clientHeight) hidden.push("vertical scroll");
+          return hidden;
+        });
+        expect(bad, `${active} at ${width}px`).toEqual([]);
+      }
+    }
+  });
+
   test("Recent messages dropdown truncates long commit messages so popup stays compact", async ({ page }) => {
     const repo = createSeedRepo(daemon.tmpDir, "recent-msg-repo");
     const longMsg =

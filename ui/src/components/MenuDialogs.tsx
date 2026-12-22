@@ -744,7 +744,7 @@ export function MenuActionDialogs() {
                 setBusy(true);
                 try {
                   await api.updateRepoGitConfig(dlg.repoId, gitCfg);
-                  await refreshRepoSnapshot(dlg.repoId).catch(() => {});
+                  if (dlg.repoId === activeRepoId.value) void refreshRepoSnapshot(dlg.repoId).catch(() => {});
                   pushToast("success", "Saved repository git settings");
                   close();
                 } catch (err) {

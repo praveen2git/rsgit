@@ -541,6 +541,38 @@ mod tests {
         let _ = std::fs::remove_dir_all(&tmp);
     }
 
+    #[tokio::test]
+    async fn repo_settings_save_writes_only_changed_values() {
+        let repo = std::env::temp_dir().join(format!("sg-cfg-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&repo).unwrap();
+        let git = |args: &[&str]| -> String {
+            let out = std::process::Command::new("git").arg("-C").arg(&repo).args(args).output().unwrap();
+            assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+            String::from_utf8_lossy(&out.stdout).trim().to_string()
+        };
+        git(&["init"]);
+        git(&["config", "user.email", "a@b.c"]);
+        git(&["config", "fetch.prune", "true"]);
+        let before = git(&["config", "--local", "--list"]);
+
+        let mutexes = RepoMutexRegistry::default();
+        let mut cfg = git_engine::get_repo_git_config(&repo).await.unwrap();
+        assert_eq!((cfg.user_email.as_str(), cfg.fetch_prune), ("a@b.c", true));
+        git_engine::update_repo_git_config(&mutexes, &repo, &cfg).await.unwrap();
+        assert_eq!(git(&["config", "--local", "--list"]), before);
+
+        cfg.user_name = "New Name".into();
+        cfg.fetch_prune = false;
+        cfg.user_email.clear();
+        let saved = git_engine::update_repo_git_config(&mutexes, &repo, &cfg).await.unwrap();
+        assert_eq!((saved.user_name.as_str(), saved.fetch_prune), ("New Name", false));
+        let after = git(&["config", "--local", "--list"]);
+        assert!(after.contains("user.name=New Name") && after.contains("fetch.prune=false"));
+        assert!(!after.contains("user.email"));
+
+        let _ = std::fs::remove_dir_all(&repo);
+    }
+
     #[test]
     fn normalizes_windows_paths_cleanly() {
         assert_eq!(

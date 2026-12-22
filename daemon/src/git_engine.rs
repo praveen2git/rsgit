@@ -3213,19 +3213,41 @@ fn read_cfg_val(repo_root: &Path, key: &str) -> String {
         .unwrap_or_default()
 }
 
+// One git call for all values: starting git is slow on Windows.
+fn read_repo_git_config(repo_root: &Path) -> Result<RepoGitConfig, String> {
+    let out = git_cmd()
+        .arg("-C")
+        .arg(repo_root)
+        .args(["config", "--list", "-z"])
+        .output()
+        .map_err(|e| e.to_string())?;
+    if !out.status.success() {
+        return Err(String::from_utf8_lossy(&out.stderr).trim().to_string());
+    }
+    let text = String::from_utf8_lossy(&out.stdout);
+    // The last entry wins, as in git itself.
+    let get = |key: &str| {
+        text.split('\0')
+            .filter_map(|entry| entry.split_once('\n'))
+            .filter(|(k, _)| *k == key)
+            .last()
+            .map(|(_, v)| v.trim().to_string())
+            .unwrap_or_default()
+    };
+    Ok(RepoGitConfig {
+        user_name: get("user.name"),
+        user_email: get("user.email"),
+        remote_url: get("remote.origin.url"),
+        core_autocrlf: get("core.autocrlf"),
+        fetch_prune: get("fetch.prune").eq_ignore_ascii_case("true"),
+    })
+}
+
 pub async fn get_repo_git_config(repo_root: &Path) -> Result<RepoGitConfig, String> {
     let root = repo_root.to_path_buf();
-    tokio::task::spawn_blocking(move || {
-        Ok(RepoGitConfig {
-            user_name: read_cfg_val(&root, "user.name"),
-            user_email: read_cfg_val(&root, "user.email"),
-            remote_url: read_cfg_val(&root, "remote.origin.url"),
-            core_autocrlf: read_cfg_val(&root, "core.autocrlf"),
-            fetch_prune: read_cfg_val(&root, "fetch.prune").eq_ignore_ascii_case("true"),
-        })
-    })
-    .await
-    .map_err(|e| e.to_string())?
+    tokio::task::spawn_blocking(move || read_repo_git_config(&root))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 pub async fn update_repo_git_config(
@@ -3235,7 +3257,12 @@ pub async fn update_repo_git_config(
 ) -> Result<RepoGitConfig, String> {
     let repo_lock = mutexes.lock_for(repo_root).await;
     let _guard = repo_lock.lock().await;
-    let set_or_unset = |k: &str, v: &str| -> Result<(), String> {
+    let current = get_repo_git_config(repo_root).await?;
+    // Unchanged values may come from the global config, so do not copy them into the repo.
+    let set_or_unset = |k: &str, old: &str, v: &str| -> Result<(), String> {
+        if old == v.trim() {
+            return Ok(());
+        }
         let mut cmd = git_cmd();
         cmd.arg("-C").arg(repo_root);
         if v.trim().is_empty() {
@@ -3254,13 +3281,14 @@ pub async fn update_repo_git_config(
             }
         }
     };
-    set_or_unset("user.name", &cfg.user_name)?;
-    set_or_unset("user.email", &cfg.user_email)?;
+    set_or_unset("user.name", &current.user_name, &cfg.user_name)?;
+    set_or_unset("user.email", &current.user_email, &cfg.user_email)?;
     if !cfg.remote_url.trim().is_empty() {
-        set_or_unset("remote.origin.url", &cfg.remote_url)?;
+        set_or_unset("remote.origin.url", &current.remote_url, &cfg.remote_url)?;
     }
-    set_or_unset("core.autocrlf", &cfg.core_autocrlf)?;
-    set_or_unset("fetch.prune", if cfg.fetch_prune { "true" } else { "false" })?;
+    set_or_unset("core.autocrlf", &current.core_autocrlf, &cfg.core_autocrlf)?;
+    let flag = |on: bool| if on { "true" } else { "false" };
+    set_or_unset("fetch.prune", flag(current.fetch_prune), flag(cfg.fetch_prune))?;
     drop(_guard);
     get_repo_git_config(repo_root).await
 }

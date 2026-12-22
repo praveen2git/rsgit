@@ -87,14 +87,19 @@ export function CommitComposer({
     setBusy(true);
     try {
       let effectiveStaged = stagedCount;
-      if (stagedCount === 0 && !amend && hasDirtyFiles) {
-        const mode = ext.logAndWorkingTree.unstageCommitMode;
-        if (mode === "commit_all_including_untracked") {
+      const mode = ext.logAndWorkingTree.unstageCommitMode;
+      if (!amend && mode !== "ask") {
+        // The shown status can be out of date, so ask git before staging everything.
+        const current = (await api.getStatus(repoId)).files;
+        effectiveStaged = current.filter((f) => f.staged).length;
+        if (effectiveStaged > 0 || current.length === 0) {
+          // Commit exactly what is staged.
+        } else if (mode === "commit_all_including_untracked") {
           const stRes = await api.stageAction(repoId, { path: "", action: "stage_all" });
           repoStatus.value = stRes.status;
           effectiveStaged = stRes.status.files.filter((f) => f.staged).length;
         } else if (mode === "commit_all_except_untracked") {
-          const tracked = files.filter((f) => f.worktreeStatus !== "?");
+          const tracked = current.filter((f) => f.worktreeStatus !== "?");
           for (const f of tracked) {
             await api.stageAction(repoId, { path: f.path, action: "stage" });
           }
