@@ -60,6 +60,10 @@ test.describe("S05 working tree, worktrees, branch ops, and stash file", () => {
     await expectAccessible(page, "S05");
 
     await page.getByRole("button", { name: /remove worktree hotfix/i }).click();
+    await page
+      .getByRole("dialog", { name: "Remove Worktree" })
+      .getByRole("button", { name: "Remove Worktree", exact: true })
+      .click();
     await expect(page.getByText("hotfix", { exact: true })).toHaveCount(0);
   });
 });

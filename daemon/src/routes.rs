@@ -678,6 +678,7 @@ struct SyncBody {
     branch: Option<String>,
     rebase_pull: Option<bool>,
     force_with_lease: Option<bool>,
+    target_confirmed: Option<bool>,
 }
 
 async fn repo_sync(
@@ -690,11 +691,19 @@ async fn repo_sync(
         .get_repo(DEFAULT_USER_ID, &id)
         .map_err(|e| err_resp(StatusCode::NOT_FOUND, e))?;
     let root = PathBuf::from(&repo.local_path);
+    let remote = body.remote.as_deref().unwrap_or("");
+    if body.op == "push" && !body.target_confirmed.unwrap_or(false) {
+        if let Some(upstream) =
+            git_engine::different_push_upstream(&root, remote, body.branch.as_deref())
+        {
+            return Ok(Json(json!({ "confirmUpstream": upstream })));
+        }
+    }
     let summary = git_engine::sync_repo(
         &state.mutexes,
         &root,
         &body.op,
-        body.remote.as_deref().unwrap_or("origin"),
+        remote,
         body.branch.as_deref(),
         body.rebase_pull.unwrap_or(false),
         body.force_with_lease.unwrap_or(false),
@@ -982,8 +991,9 @@ async fn handle_repo_ws(mut socket: WebSocket, repo_path: PathBuf) {
         move |res: notify_debouncer_mini::DebounceEventResult| {
             if let Ok(events) = res {
                 let relevant = events.iter().any(|ev| {
-                    let s = ev.path.to_string_lossy();
-                    !s.contains("/.git/objects") && !s.ends_with(".git/index.lock")
+                    // Windows reports paths with backslashes.
+                    let s = ev.path.to_string_lossy().replace('\\', "/");
+                    !s.contains("/.git/objects") && !(s.contains("/.git/") && s.ends_with(".lock"))
                 });
                 if relevant {
                     let _ = tx.try_send(());

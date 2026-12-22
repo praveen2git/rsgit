@@ -226,6 +226,7 @@ test.describe("F12 rsgit parity QA suite (flows, edge cases, negative cases)", (
     await page.getByRole("menuitem", { name: /^merge\.\.\./i }).click();
     await expect(page.getByText(/conflict/i).first()).toBeVisible();
     await page.getByRole("button", { name: /^abort$/i }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Abort merge", exact: true }).click();
     await expect(page.getByText(/merge in progress/i)).toHaveCount(0);
 
     // 5. Git-Flow Start Feature -> Finish Feature via top Branch menu

@@ -34,6 +34,7 @@ import {
   type WorktreeEntry,
 } from "../state/store";
 import { extendedPrefs } from "../state/extendedPreferences";
+import { confirmRemoveWorktree } from "../utils/dailyActions";
 import { buildHunkPatch } from "../utils/patch";
 import { matchesFileQuery, splitPath } from "../utils/format";
 import { CommitComposer } from "../components/CommitComposer";
@@ -595,12 +596,7 @@ export function WorkingTreeWindow() {
                   size="sm"
                   variant="ghost"
                   aria-label={`Remove worktree ${w.branch}`}
-                  onClick={async () => {
-                    const res = await api.removeWorktree(repoId, w.path);
-                    setWorktrees(res.worktrees);
-                    repoWorktrees.value = res.worktrees;
-                    pushToast("info", `Removed worktree ${w.branch}`);
-                  }}
+                  onClick={() => confirmRemoveWorktree(repoId, w, setWorktrees)}
                 >
                   <Trash2 size={12} />
                 </Button>

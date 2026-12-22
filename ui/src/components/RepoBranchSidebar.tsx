@@ -38,7 +38,7 @@ import {
   type WorktreeEntry,
 } from "../state/store";
 import { api } from "../api/client";
-import { openWorktreeTab } from "../utils/dailyActions";
+import { confirmDeleteTag, openWorktreeTab } from "../utils/dailyActions";
 import { groupReposByParent, readClampedPref, saveNumPref } from "../utils/format";
 import {
   buildBranchContextMenu,
@@ -1015,7 +1015,7 @@ export function useBranchesPane({
                   aria-label={`Delete tag ${fullTag}`}
                   className="wb-btn wb-btn-ghost"
                   style={{ padding: "0 3px", height: "16px", flexShrink: 0 }}
-                  onClick={() => onBranchOp("delete_tag", fullTag)}
+                  onClick={() => confirmDeleteTag(fullTag, () => onBranchOp("delete_tag", fullTag))}
                 >
                   &times;
                 </button>

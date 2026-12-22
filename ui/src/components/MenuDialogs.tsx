@@ -99,6 +99,30 @@ export function MenuActionDialogs() {
     actionDialogState.value = null;
   };
 
+  if (dlg.kind === "confirm") {
+    return (
+      <Modal title={dlg.title} onClose={close}>
+        <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+          <p style={{ margin: 0, fontSize: "13px", overflowWrap: "anywhere" }}>{dlg.message}</p>
+          <div style={{ display: "flex", justifyContent: "flex-end", gap: "8px" }}>
+            <Button variant="secondary" onClick={close}>
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              onClick={() => {
+                close();
+                void dlg.onConfirm();
+              }}
+            >
+              {dlg.confirmLabel}
+            </Button>
+          </div>
+        </div>
+      </Modal>
+    );
+  }
+
   if (dlg.kind === "reset") {
     return (
       <Modal title={dlg.advanced ? "Reset Advanced..." : "Reset Branch"} onClose={close}>
@@ -638,9 +662,11 @@ export function MenuActionDialogs() {
               onClick={async () => {
                 if (!repoId) return;
                 setBusy(true);
+                const source = dlg.branchName || repoStatus.value?.branch;
+                const target = textB.trim();
                 const ok = await runSyncOp(repoId, "push", {
                   remote: textA.trim() || "origin",
-                  branch: textB.trim() || undefined,
+                  branch: source && target ? `${source}:${target}` : undefined,
                   forceWithLease: flagA,
                 });
                 setBusy(false);

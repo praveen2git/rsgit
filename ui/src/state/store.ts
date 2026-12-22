@@ -1,6 +1,6 @@
 import { signal } from "@preact/signals";
 
-export const APP_VERSION = "1.0.0";
+export const APP_VERSION = "1.0.1";
 export const APP_NAME_WITH_VERSION = `RSGit - ${APP_VERSION}`;
 
 export type ScreenId =
@@ -446,8 +446,18 @@ export type ActionDialogKind =
   | { kind: "repo_settings"; repoId: string }
   | { kind: "commit_compare"; leftRef: string; rightRef: string }
   | { kind: "reflog" }
-  | { kind: "help_shortcuts" };
+  | { kind: "help_shortcuts" }
+  | { kind: "confirm"; title: string; message: string; confirmLabel: string; onConfirm: () => unknown };
 export const actionDialogState = signal<ActionDialogKind | null>(null);
+
+export function askConfirm(
+  title: string,
+  message: string,
+  confirmLabel: string,
+  onConfirm: () => unknown
+): void {
+  actionDialogState.value = { kind: "confirm", title, message, confirmLabel, onConfirm };
+}
 
 export const uiTriggerEvent = signal<{ nonce: number; kind: string; payload?: unknown } | null>(null);
 export function emitUiTrigger(kind: string, payload?: unknown): void {

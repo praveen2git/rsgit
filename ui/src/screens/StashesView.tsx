@@ -12,6 +12,7 @@ import {
   repoStatus,
   selectedStashIndex,
   type DiffResponse,
+  askConfirm,
 } from "../state/store";
 import { humanCommitFileStatus } from "../utils/format";
 import { DiffViewer } from "../components/DiffViewer";
@@ -231,7 +232,7 @@ export function StashesView() {
                       <Button size="sm" variant="primary" disabled={busy} onClick={() => handleAction(s.index, "pop")}>
                         Pop
                       </Button>
-                      <Button size="sm" variant="ghost" disabled={busy} aria-label={`Drop ${s.reference}`} onClick={() => handleAction(s.index, "drop")}>
+                      <Button size="sm" variant="ghost" disabled={busy} aria-label={`Drop ${s.reference}`} onClick={() => askConfirm("Drop Stash", `"${s.message}" will be deleted, including the changes saved in it.`, "Drop Stash", () => handleAction(s.index, "drop"))}>
                         <Trash2 size={13} />
                       </Button>
                     </div>

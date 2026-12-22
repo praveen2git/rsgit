@@ -1870,7 +1870,12 @@ pub async fn branch_op(
     force: bool,
 ) -> Result<String, String> {
     let target_name = name.trim();
-    if target_name.is_empty() {
+    let needs_name = !matches!(
+        action,
+        "undo_last_commit" | "split_head" | "bisect_start" | "bisect_good" | "bisect_bad"
+            | "bisect_reset" | "prune_worktrees" | "gc" | "clean_wt"
+    );
+    if needs_name && target_name.is_empty() {
         return Err("Branch or tag name cannot be empty".to_string());
     }
     let repo_lock = mutexes.lock_for(repo_root).await;
@@ -1959,13 +1964,13 @@ pub async fn branch_op(
         }
         "bisect_good" => {
             cmd.args(["bisect", "good"]);
-            if target_name != "HEAD" {
+            if !target_name.is_empty() && target_name != "HEAD" {
                 cmd.arg(target_name);
             }
         }
         "bisect_bad" => {
             cmd.args(["bisect", "bad"]);
-            if target_name != "HEAD" {
+            if !target_name.is_empty() && target_name != "HEAD" {
                 cmd.arg(target_name);
             }
         }
@@ -2030,6 +2035,26 @@ pub async fn branch_op(
     Ok(combined)
 }
 
+/// Remote and remote branch name that a local branch tracks.
+fn tracked_remote_branch(repo_root: &Path, branch: &str) -> Option<(String, String)> {
+    let remote = read_cfg_val(repo_root, &format!("branch.{branch}.remote"));
+    let merge = read_cfg_val(repo_root, &format!("branch.{branch}.merge"));
+    let name = merge.strip_prefix("refs/heads/")?;
+    // "." means the branch tracks another local branch, so there is no remote side.
+    (!remote.is_empty() && remote != ".").then(|| (remote, name.to_string()))
+}
+
+/// `remote/branch` a push would update when that name differs from the local branch.
+pub fn different_push_upstream(repo_root: &Path, remote: &str, branch: Option<&str>) -> Option<String> {
+    let local = match branch.map(str::trim).filter(|s| !s.is_empty()) {
+        Some(b) => b.to_string(),
+        None => run_git_simple(repo_root, &["symbolic-ref", "--short", "HEAD"]).ok()?,
+    };
+    let (rem, name) = tracked_remote_branch(repo_root, &local)?;
+    let same_remote = remote.trim().is_empty() || remote.trim() == rem;
+    (same_remote && name != local).then(|| format!("{rem}/{name}"))
+}
+
 pub async fn sync_repo(
     mutexes: &RepoMutexRegistry,
     repo_root: &Path,
@@ -2042,11 +2067,20 @@ pub async fn sync_repo(
     let repo_lock = mutexes.lock_for(repo_root).await;
     let _guard = repo_lock.lock().await;
 
-    let rem = if remote.trim().is_empty() {
-        "origin"
-    } else {
-        remote.trim()
+    let current = run_git_simple(repo_root, &["symbolic-ref", "--short", "HEAD"]).ok();
+    let requested = branch.map(str::trim).filter(|s| !s.is_empty());
+    let local = requested.or(current.as_deref());
+    let tracked = local.and_then(|b| tracked_remote_branch(repo_root, b));
+    let rem = match (remote.trim(), &tracked) {
+        ("", Some((r, _))) => r.as_str(),
+        ("", None) => "origin",
+        (r, _) => r,
     };
+    // The remote branch can have a different name than the local one.
+    let tracked_name = tracked
+        .as_ref()
+        .filter(|(r, _)| r.as_str() == rem)
+        .map(|(_, b)| b.as_str());
 
     let mut cmd = git_cmd();
     cmd.arg("-C").arg(repo_root);
@@ -2060,8 +2094,11 @@ pub async fn sync_repo(
                 cmd.arg("--rebase");
             }
             cmd.arg(rem);
-            if let Some(b) = branch.map(str::trim).filter(|s| !s.is_empty()) {
-                cmd.arg(b);
+            // Without a branch, git merges the one the current branch tracks.
+            if let Some(b) = requested {
+                if tracked_name.is_none() || requested != current.as_deref() {
+                    cmd.arg(b);
+                }
             }
         }
         "push" => {
@@ -2070,11 +2107,10 @@ pub async fn sync_repo(
                 cmd.arg("--force-with-lease");
             }
             cmd.args(["-u", rem]);
-            if let Some(b) = branch.map(str::trim).filter(|s| !s.is_empty()) {
-                cmd.arg(b);
-            } else {
-                cmd.arg("HEAD");
-            }
+            match (local, tracked_name) {
+                (Some(l), Some(t)) if l != t => cmd.arg(format!("{l}:refs/heads/{t}")),
+                _ => cmd.arg(requested.unwrap_or("HEAD")),
+            };
         }
         _ => return Err("Unsupported sync operation".to_string()),
     }

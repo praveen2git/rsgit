@@ -58,6 +58,8 @@ jobs:
         run: |
           mkdir -p dist/rsgit-win64-portable
           cp desktop/target/x86_64-pc-windows-gnu/release/rsgit.exe dist/rsgit-win64-portable/rsgit.exe
+          # rsgit.exe does not start without this DLL. The empty-match cp fails the build on purpose.
+          cp "$(find desktop/target/x86_64-pc-windows-gnu/release/build -path '*/x64/WebView2Loader.dll' | head -n 1)" dist/rsgit-win64-portable/
           touch dist/rsgit-win64-portable/rsgit.portable
           (cd dist && zip -q -r rsgit-win64-portable.zip rsgit-win64-portable)
           (cd dist && sha256sum rsgit-win64-portable.zip > SHA256SUMS.txt)

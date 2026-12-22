@@ -472,6 +472,75 @@ mod tests {
         let _ = std::fs::remove_dir_all(&tmp);
     }
 
+    #[tokio::test]
+    async fn sync_follows_upstream_name_and_nameless_actions_run() {
+        let tmp = std::env::temp_dir().join(format!("sg-sync-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&tmp).unwrap();
+        let git = |dir: &std::path::Path, args: &[&str]| -> String {
+            let out = std::process::Command::new("git").arg("-C").arg(dir).args(args).output().unwrap();
+            assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+            String::from_utf8_lossy(&out.stdout).trim().to_string()
+        };
+        let setup_user = |dir: &std::path::Path| {
+            git(dir, &["config", "user.email", "a@b.c"]);
+            git(dir, &["config", "user.name", "Alice"]);
+            git(dir, &["config", "pull.rebase", "false"]);
+        };
+        let (remote, repo, mate) = (tmp.join("remote.git"), tmp.join("repo"), tmp.join("mate"));
+        git(&tmp, &["init", "--bare", "-b", "DEVELOPMENT", "remote.git"]);
+        git(&tmp, &["init", "-b", "DEVELOPMENT", "repo"]);
+        setup_user(&repo);
+        std::fs::write(repo.join("a.txt"), "a\n").unwrap();
+        git(&repo, &["add", "-A"]);
+        git(&repo, &["commit", "-m", "base"]);
+        git(&repo, &["remote", "add", "origin", remote.to_str().unwrap()]);
+        git(&repo, &["push", "-u", "origin", "DEVELOPMENT"]);
+        git(&repo, &["checkout", "-b", "RELEASE", "--track", "origin/DEVELOPMENT"]);
+
+        git(&tmp, &["clone", "remote.git", "mate"]);
+        setup_user(&mate);
+        std::fs::write(mate.join("mate.txt"), "m\n").unwrap();
+        git(&mate, &["add", "-A"]);
+        git(&mate, &["commit", "-m", "mate work"]);
+        git(&mate, &["push"]);
+
+        let mutexes = RepoMutexRegistry::default();
+        git_engine::sync_repo(&mutexes, &repo, "pull", "origin", Some("RELEASE"), false, false).await.unwrap();
+        assert!(repo.join("mate.txt").exists());
+
+        std::fs::write(repo.join("b.txt"), "b\n").unwrap();
+        git(&repo, &["add", "-A"]);
+        git(&repo, &["commit", "-m", "release work"]);
+        assert_eq!(
+            git_engine::different_push_upstream(&repo, "", None).as_deref(),
+            Some("origin/DEVELOPMENT")
+        );
+        git_engine::sync_repo(&mutexes, &repo, "push", "", None, false, false).await.unwrap();
+        assert_eq!(git(&remote, &["branch", "--format=%(refname:short)"]), "DEVELOPMENT");
+        assert_eq!(git(&remote, &["rev-parse", "DEVELOPMENT"]), git(&repo, &["rev-parse", "HEAD"]));
+        assert_eq!(git(&repo, &["rev-parse", "--abbrev-ref", "@{u}"]), "origin/DEVELOPMENT");
+
+        // A branch without an upstream still gets its own remote branch, and an explicit target wins.
+        git(&repo, &["checkout", "--no-track", "-b", "topic"]);
+        assert!(git_engine::different_push_upstream(&repo, "", None).is_none());
+        git_engine::sync_repo(&mutexes, &repo, "push", "origin", Some("topic"), false, false).await.unwrap();
+        assert_eq!(git(&repo, &["rev-parse", "--abbrev-ref", "@{u}"]), "origin/topic");
+        git_engine::sync_repo(&mutexes, &repo, "push", "origin", Some("topic:other"), false, false).await.unwrap();
+        assert_eq!(git(&remote, &["rev-parse", "other"]), git(&repo, &["rev-parse", "HEAD"]));
+
+        for action in ["bisect_start", "bisect_bad", "bisect_reset", "gc", "prune_worktrees"] {
+            git_engine::branch_op(&mutexes, &repo, action, "", None, None, false)
+                .await
+                .unwrap_or_else(|e| panic!("{action}: {e}"));
+        }
+        std::fs::write(repo.join("junk.txt"), "x").unwrap();
+        git_engine::branch_op(&mutexes, &repo, "clean_wt", "", None, None, false).await.unwrap();
+        assert!(!repo.join("junk.txt").exists());
+        assert!(git_engine::branch_op(&mutexes, &repo, "delete", "", None, None, false).await.is_err());
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
     #[test]
     fn normalizes_windows_paths_cleanly() {
         assert_eq!(

@@ -3,6 +3,7 @@ import {
   activeRepoId,
   activeScreen,
   appendCommandOutput,
+  askConfirm,
   clearRepoViewportState,
   conflictFilePath,
   diffData,
@@ -22,6 +23,7 @@ import {
   selectedFilePath,
   syncProgress,
   updateGraphRingBuffer,
+  type RefsSummary,
   type Repository,
   type WorktreeEntry,
 } from "../state/store";
@@ -56,6 +58,86 @@ export async function refreshRepoSnapshot(repoId: string): Promise<void> {
   updateGraphRingBuffer(0, graphRes.g.totalRows, graphRes.g.rows, graphRes.seq);
 }
 
+/** Upstream of a branch when its remote name differs from the local name, else null. */
+export function differentUpstream(
+  refs: RefsSummary | null,
+  branch?: string,
+  remote?: string
+): string | null {
+  const local = refs?.localBranches.find((b) => (branch ? b.name === branch : b.isHead));
+  const up = local?.upstream;
+  const owner = refs?.remotes.find((r) => up?.startsWith(`${r}/`));
+  if (!local || !up || !owner || (remote && remote !== owner)) return null;
+  return up === `${owner}/${local.name}` ? null : up;
+}
+
+export function confirmDiscardFile(repoId: string, path: string): void {
+  const untracked =
+    repoStatus.value?.files.find((f) => f.path === path)?.worktreeStatus === "?";
+  askConfirm(
+    "Discard Changes",
+    untracked
+      ? `${path} is not in Git. It will be deleted from disk and cannot be recovered.`
+      : `Your unstaged changes to ${path} will be lost and cannot be recovered.`,
+    untracked ? "Delete File" : "Discard",
+    async () => {
+      try {
+        const res = await api.stageAction(repoId, { path, action: "discard" });
+        repoStatus.value = res.status;
+        selectedFilePath.value = null;
+        appendCommandOutput("git checkout --", path, true);
+        pushToast("success", `Discarded ${path}`);
+        await refreshRepoSnapshot(repoId).catch(() => {});
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "Discard failed";
+        appendCommandOutput("git checkout --", msg, false);
+        pushToast("error", msg);
+      }
+    }
+  );
+}
+
+export function confirmAbort(onConfirm: () => unknown): void {
+  const state = refsSummary.value?.mergeState ?? "merge";
+  askConfirm(
+    `Abort ${state}`,
+    `The repository goes back to how it was before the ${state}. Conflict fixes made since then will be lost.`,
+    `Abort ${state}`,
+    onConfirm
+  );
+}
+
+export function confirmDeleteTag(tagName: string, onConfirm: () => unknown): void {
+  askConfirm(
+    "Delete Tag",
+    `Tag ${tagName} will be deleted from this repository. A copy already pushed to a remote is not deleted.`,
+    "Delete Tag",
+    onConfirm
+  );
+}
+
+export function confirmRemoveWorktree(
+  repoId: string,
+  wt: WorktreeEntry,
+  onRemoved?: (worktrees: WorktreeEntry[]) => void
+): void {
+  askConfirm(
+    "Remove Worktree",
+    `The folder ${wt.path} (${wt.branch || "detached"}) will be deleted, including any uncommitted changes in it.`,
+    "Remove Worktree",
+    async () => {
+      try {
+        const res = await api.removeWorktree(repoId, wt.path);
+        repoWorktrees.value = res.worktrees;
+        onRemoved?.(res.worktrees);
+        pushToast("info", `Removed worktree ${wt.branch}`);
+      } catch (err) {
+        pushToast("error", err instanceof Error ? err.message : "Failed to remove worktree");
+      }
+    }
+  );
+}
+
 export async function runSyncOp(
   repoId: string,
   op: "fetch" | "pull" | "push",
@@ -64,9 +146,11 @@ export async function runSyncOp(
     branch?: string;
     rebasePull?: boolean;
     forceWithLease?: boolean;
+    /** The user already saw which remote branch this push updates. */
+    targetConfirmed?: boolean;
   } = {}
 ): Promise<boolean> {
-  const remoteLabel = opts.remote || "origin";
+  const remoteLabel = opts.remote || "remote";
   const label =
     op === "pull"
       ? `Pulling from ${remoteLabel}${opts.rebasePull ? " (rebase)" : ""}...`
@@ -81,7 +165,18 @@ export async function runSyncOp(
       branch: opts.branch,
       rebasePull: opts.rebasePull,
       forceWithLease: opts.forceWithLease,
+      targetConfirmed: opts.targetConfirmed,
     });
+    if (res.confirmUpstream !== undefined) {
+      const upstream = res.confirmUpstream;
+      askConfirm(
+        "Push to a Different Branch",
+        `${opts.branch || "The current branch"} tracks ${upstream}, so this push updates ${upstream}. To push to another branch, cancel and use Push To...`,
+        `Push to ${upstream}`,
+        () => runSyncOp(repoId, op, { ...opts, targetConfirmed: true })
+      );
+      return false;
+    }
     refsSummary.value = res.refs;
     repoStatus.value = res.status;
     appendCommandOutput(`git ${op}`, res.summary || `${op} succeeded`, true);

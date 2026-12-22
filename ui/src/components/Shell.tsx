@@ -57,6 +57,9 @@ import {
 } from "../state/store";
 import { extendedPrefs, openPreferencesModal } from "../state/extendedPreferences";
 import {
+  confirmAbort,
+  confirmDiscardFile,
+  differentUpstream,
   refreshRepoSnapshot,
   runBatchStageOp,
   runMergeStateOp,
@@ -71,7 +74,7 @@ import { FileCompareModal } from "./FileCompareModal";
 import { Button, Modal, StatusPill, ToastStack } from "./Primitives";
 import { SearchReposModal } from "./SearchReposModal";
 import { CommandOutputLog } from "./CommandOutputLog";
-import { pushToast, appendCommandOutput } from "../state/store";
+import { pushToast } from "../state/store";
 
 const NAV_ITEMS: Array<{ id: ScreenId; label: string; icon: ComponentChildren }> = [
   { id: "S04", label: "Standard", icon: <GitCommitHorizontal size={13} /> },
@@ -116,10 +119,13 @@ export function Shell({
   );
   const remotes = refsSummary.value?.remotes?.length ? refsSummary.value.remotes : ["origin"];
   const currentBranch = repoStatus.value?.branch || activeRepo?.defaultBranch || "HEAD";
+  const headUpstream = refsSummary.value?.localBranches.find((b) => b.isHead)?.upstream;
+  const defaultRemote = remotes.find((r) => headUpstream?.startsWith(`${r}/`)) ?? remotes[0] ?? "origin";
+  const pushUpstream = differentUpstream(refsSummary.value, currentBranch, syncRemote);
 
   const execSync = async (
     op: "fetch" | "pull" | "push",
-    opts?: { remote?: string; branch?: string; rebasePull?: boolean; forceWithLease?: boolean }
+    opts?: Parameters<typeof runSyncOp>[2]
   ) => {
     if (!activeRepo || busyRibbon) return;
     setBusyRibbon(true);
@@ -131,7 +137,7 @@ export function Shell({
   };
 
   const handlePullClick = () => {
-    setSyncRemote(remotes[0] ?? "origin");
+    setSyncRemote(defaultRemote);
     setPullModalOpen(true);
   };
 
@@ -147,10 +153,10 @@ export function Shell({
         }
       })();
     if (skipConfirm) {
-      execSync("push", { remote: remotes[0] ?? "origin", branch: currentBranch });
+      execSync("push", { remote: defaultRemote, branch: currentBranch });
       return;
     }
-    setSyncRemote(remotes[0] ?? "origin");
+    setSyncRemote(defaultRemote);
     setForceWithLease(false);
     setDontAskPushAgain(false);
     setPushModalOpen(true);
@@ -588,7 +594,7 @@ export function Shell({
                   aria-label="Fetch"
                   title="Fetch"
                   disabled={busyRibbon}
-                  onClick={() => execSync("fetch", { remote: remotes[0] ?? "origin" })}
+                  onClick={() => execSync("fetch", { remote: defaultRemote })}
                 >
                   <RefreshCw size={13} />
                   <span className="wb-ribbon-label">Fetch</span>
@@ -669,25 +675,8 @@ export function Shell({
                   aria-label="Discard"
                   title="Discard"
                   disabled={busyRibbon || !selectedFile || selectedIsConflicted}
-                  onClick={async () => {
-                    if (!selectedFile) return;
-                    setBusyRibbon(true);
-                    try {
-                      const res = await api.stageAction(activeRepo.id, {
-                        path: selectedFile,
-                        action: "discard",
-                      });
-                      repoStatus.value = res.status;
-                      selectedFilePath.value = null;
-                      appendCommandOutput("git checkout --", selectedFile, true);
-                      pushToast("success", `Discarded ${selectedFile}`);
-                    } catch (err) {
-                      const msg = err instanceof Error ? err.message : "Discard failed";
-                      appendCommandOutput("git checkout --", msg, false);
-                      pushToast("error", msg);
-                    } finally {
-                      setBusyRibbon(false);
-                    }
+                  onClick={() => {
+                    if (selectedFile) confirmDiscardFile(activeRepo.id, selectedFile);
                   }}
                 >
                   <RotateCcw size={13} />
@@ -822,7 +811,7 @@ export function Shell({
                   <Button
                     size="sm"
                     variant="danger"
-                    onClick={() => runMergeStateOp(activeRepo.id, "abort")}
+                    onClick={() => confirmAbort(() => runMergeStateOp(activeRepo.id, "abort"))}
                   >
                     Abort
                   </Button>
@@ -977,7 +966,7 @@ export function Shell({
         <Modal title="Push Branch" onClose={() => { if (!busyRibbon) setPushModalOpen(false); }}>
           <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
             <p style={{ margin: 0, fontSize: "var(--text-sm)" }}>
-              Do you want to push branch <strong>{currentBranch}</strong> to <strong>{syncRemote}</strong>?
+              Do you want to push branch <strong>{currentBranch}</strong> to <strong>{pushUpstream ?? syncRemote}</strong>?
             </p>
             <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-1)" }}>
               <label htmlFor="push-remote" style={{ fontSize: "var(--text-sm)", fontWeight: 500 }}>Remote</label>
@@ -1022,7 +1011,12 @@ export function Shell({
                     suppressConfirmation("push");
                   }
                   setPushModalOpen(false);
-                  await execSync("push", { remote: syncRemote, branch: currentBranch, forceWithLease });
+                  await execSync("push", {
+                    remote: syncRemote,
+                    branch: currentBranch,
+                    forceWithLease,
+                    targetConfirmed: Boolean(pushUpstream),
+                  });
                 }}
               >
                 Confirm Push

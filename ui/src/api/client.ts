@@ -635,9 +635,13 @@ export const api = {
       branch?: string;
       rebasePull?: boolean;
       forceWithLease?: boolean;
+      targetConfirmed?: boolean;
     }
   ) {
-    return request<{ summary: string; refs: RefsSummary; status: RepoStatus }>(
+    return request<
+      | { confirmUpstream: string }
+      | { confirmUpstream?: undefined; summary: string; refs: RefsSummary; status: RepoStatus }
+    >(
       `/api/local/repos/${encodeURIComponent(repoId)}/sync`,
       {
         method: "POST",

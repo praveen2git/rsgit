@@ -8,6 +8,7 @@ import {
   anchorCommitSha,
   appendCommandOutput,
   applyStashModalIndex,
+  askConfirm,
   blameFilePath,
   BranchInfo,
   checkedGraphRefs,
@@ -44,11 +45,16 @@ import {
 } from "../state/store";
 import { extendedPrefs, openPreferencesModal } from "../state/extendedPreferences";
 import {
+  confirmAbort,
+  confirmDeleteTag,
+  confirmDiscardFile,
+  confirmRemoveWorktree,
   openWorktreeTab,
   refreshRepoSnapshot,
   runBatchStageOp,
   runMergeStateOp,
   runQuickStashAll,
+  runStashEntryOp,
   runSyncOp,
 } from "../utils/dailyActions";
 
@@ -100,6 +106,24 @@ export async function runFileAction(
     pushToast("error", msg);
     return false;
   }
+}
+
+function confirmDeleteFile(repoId: string, path: string): void {
+  askConfirm(
+    "Delete File",
+    `${path} will be deleted from disk. Changes that are not committed cannot be recovered.`,
+    "Delete File",
+    () => runFileAction(repoId, { action: "delete", path })
+  );
+}
+
+function confirmRollbackFile(repoId: string, path: string, sha?: string): void {
+  askConfirm(
+    "Replace File",
+    `${path} will be replaced with the version from ${sha ? sha.slice(0, 7) : "HEAD"}. Changes to it that are not committed will be lost.`,
+    "Replace File",
+    () => runFileAction(repoId, { action: "rollback", path, sha: sha || "HEAD" })
+  );
 }
 
 export async function runExternalTool(
@@ -269,7 +293,9 @@ export function buildRepoContextMenu(
       label: "Synchronize...",
       shortcut: "Ctrl+Y",
       onSelect: async () => {
-        await runSyncOp(repo.id, "pull");
+        const pulled = await runSyncOp(repo.id, "pull");
+        // runSyncOp also returns true when the pull stopped on a conflict.
+        if (pulled && refsSummary.value?.mergeState === "none") await runSyncOp(repo.id, "push");
         await refreshRepoSnapshot(repo.id).catch(() => {});
       },
     },
@@ -605,7 +631,13 @@ export function buildRemoteContextMenu(repoId: string, remote: string, url?: str
       id: "rem-delete",
       label: "Delete...",
       danger: true,
-      onSelect: () => void runBranchAction(repoId, { action: "remove_remote", name: remote }),
+      onSelect: () =>
+        askConfirm(
+          "Delete Remote",
+          `Remote ${remote} and its remote branches will be removed from this repository, and local branches will stop tracking them. Nothing is deleted on the server.`,
+          "Delete Remote",
+          () => runBranchAction(repoId, { action: "remove_remote", name: remote })
+        ),
     },
     { id: "sep-rem-4", label: "", separator: true },
     {
@@ -767,7 +799,8 @@ export function buildTagContextMenu(repoId: string, tagName: string): MenuItemDe
       id: "tag-delete",
       label: "Delete...",
       danger: true,
-      onSelect: () => void runBranchAction(repoId, { action: "delete_tag", name: tagName }),
+      onSelect: () =>
+        confirmDeleteTag(tagName, () => runBranchAction(repoId, { action: "delete_tag", name: tagName })),
     },
     { id: "sep-tag-5", label: "", separator: true },
     {
@@ -903,12 +936,13 @@ export function buildStashContextMenu(repoId: string, stash: StashEntry): MenuIt
       id: "stash-drop",
       label: "Drop Stash...",
       danger: true,
-      onSelect: async () => {
-        const res = await api.applyStash(repoId, stash.index, "drop");
-        repoStatus.value = res.status;
-        await refreshRepoSnapshot(repoId).catch(() => {});
-        pushToast("info", `Dropped stash@{${stash.index}}`);
-      },
+      onSelect: () =>
+        askConfirm(
+          "Drop Stash",
+          `"${stash.message}" will be deleted, including the changes saved in it.`,
+          "Drop Stash",
+          () => runStashEntryOp(repoId, stash.index, "drop")
+        ),
     },
     { id: "sep-st-4", label: "", separator: true },
     {
@@ -1184,14 +1218,12 @@ export function buildFileContextMenu(
     {
       id: "file-revert",
       label: "Revert...",
-      onSelect: () =>
-        void runFileAction(repo.id, { action: "rollback", path: relPath, sha: sha || "HEAD" }),
+      onSelect: () => confirmRollbackFile(repo.id, relPath, sha),
     },
     {
       id: "file-rollback",
       label: "Rollback To...",
-      onSelect: () =>
-        void runFileAction(repo.id, { action: "rollback", path: relPath, sha: sha || "HEAD" }),
+      onSelect: () => confirmRollbackFile(repo.id, relPath, sha),
     },
     { id: "sep-file-3", label: "", separator: true },
     {
@@ -1230,7 +1262,7 @@ export function buildFileContextMenu(
       id: "file-delete",
       label: "Delete...",
       danger: true,
-      onSelect: () => void runFileAction(repo.id, { action: "delete", path: relPath }),
+      onSelect: () => confirmDeleteFile(repo.id, relPath),
     },
     { id: "sep-file-4", label: "", separator: true },
     {
@@ -1475,13 +1507,15 @@ export function TopMenuBar({
           id: "m-repo-wt-rm",
           label: "Remove Worktree",
           disabled: !hasRepo || repoWorktrees.value.length <= 1,
-          onSelect: async () => {
-            const extra = repoWorktrees.value.find((w) => !w.isMain);
-            if (repo && extra) {
-              await api.removeWorktree(repo.id, extra.path);
-              await refreshRepoSnapshot(repo.id);
-            }
-          },
+          children: repoWorktrees.value
+            .filter((w) => !w.isMain)
+            .map((w) => ({
+              id: `m-repo-wt-rm-${w.path}`,
+              label: `${w.branch || w.path}...`,
+              onSelect: () => {
+                if (repo) confirmRemoveWorktree(repo.id, w);
+              },
+            })),
         },
         {
           id: "m-repo-wt-prune",
@@ -1943,11 +1977,8 @@ export function TopMenuBar({
           id: "m-loc-discard",
           label: "Discard...",
           disabled: !hasFile,
-          onSelect: async () => {
-            if (repo && fileCtx) {
-              await api.stageAction(repo.id, { path: fileCtx.path, action: "discard" });
-              await refreshRepoSnapshot(repo.id);
-            }
+          onSelect: () => {
+            if (repo && fileCtx) confirmDiscardFile(repo.id, fileCtx.path);
           },
         },
         {
@@ -1956,7 +1987,7 @@ export function TopMenuBar({
           danger: true,
           disabled: !hasFile,
           onSelect: () => {
-            if (repo && fileCtx) void runFileAction(repo.id, { action: "delete", path: fileCtx.path });
+            if (repo && fileCtx) confirmDeleteFile(repo.id, fileCtx.path);
           },
         },
         {
@@ -1964,7 +1995,14 @@ export function TopMenuBar({
           label: "Clean Working Tree...",
           disabled: !hasRepo,
           onSelect: () => {
-            if (repo) void runBranchAction(repo.id, { action: "clean_wt", name: "" });
+            if (!repo) return;
+            const count = status?.files.filter((f) => f.worktreeStatus === "?").length ?? 0;
+            askConfirm(
+              "Clean Working Tree",
+              `All files that are not in Git (${count} listed now) will be deleted from disk and cannot be recovered. Ignored files are kept.`,
+              "Delete Files",
+              () => runBranchAction(repo.id, { action: "clean_wt", name: "" }, "Deleted untracked files")
+            );
           },
         },
         { id: "sep-ml-2", label: "", separator: true },
@@ -2150,7 +2188,7 @@ export function TopMenuBar({
           label: "Abort",
           disabled: !mergeInProgress,
           onSelect: () => {
-            if (repo) void runMergeStateOp(repo.id, "abort");
+            if (repo) confirmAbort(() => runMergeStateOp(repo.id, "abort"));
           },
         },
         { id: "sep-mbr-2", label: "", separator: true },

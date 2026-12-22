@@ -11,7 +11,7 @@ import {
   type ConflictFileResponse,
 } from "../state/store";
 import { Button, StatusPill } from "../components/Primitives";
-import { runMergeStateOp } from "../utils/dailyActions";
+import { confirmAbort, runMergeStateOp } from "../utils/dailyActions";
 
 export function ConflictSolver() {
   const repoId = activeRepoId.value;
@@ -167,7 +167,7 @@ export function ConflictSolver() {
                   <span>Skip Commit</span>
                 </Button>
               ) : null}
-              <Button size="sm" variant="danger" disabled={busy} onClick={() => handleMergeState("abort")}>
+              <Button size="sm" variant="danger" disabled={busy} onClick={() => confirmAbort(() => handleMergeState("abort"))}>
                 <X size={12} />
                 <span>Abort {refsSummary.value.mergeState}</span>
               </Button>

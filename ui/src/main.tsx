@@ -84,7 +84,7 @@ function App() {
     if (!repoStatus.value) statusLoading.value = true;
     statusError.value = null;
     const seq = nextGraphReqSeq();
-    Promise.all([
+    return Promise.all([
       api.getStatus(repoId),
       api.getRefs(repoId),
       api.getGraph(
@@ -251,13 +251,30 @@ function App() {
     if (!repoId || !sessionToken.value) return;
     loadStatusAndRefs(repoId);
 
+    let running = false;
+    let again = false;
+    let closed = false;
+    // One refresh at a time. Signals that arrive meanwhile become a single follow-up.
+    const refresh = async () => {
+      if (running) {
+        again = true;
+        return;
+      }
+      running = true;
+      do {
+        again = false;
+        await loadStatusAndRefs(repoId);
+      } while (again && !closed);
+      running = false;
+    };
     const ws = connectRepoEvents(repoId, () => {
-      loadStatusAndRefs(repoId);
+      void refresh();
       if (selectedFilePath.value) {
         loadDiff(selectedFilePath.value, diffScope.value, diffData.value?.hunkOffset ?? 0);
       }
     });
     return () => {
+      closed = true;
       ws?.close();
     };
   }, [activeRepoId.value, sessionToken.value]);
