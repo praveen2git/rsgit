@@ -347,7 +347,7 @@ export function LogGraphWindow() {
             <select
               aria-label="Filter commits by branch"
               className="wb-input wb-input-sm"
-              style={{ width: "115px", height: "20px", fontSize: "11px", padding: "0 4px" }}
+              style={{ width: "auto", maxWidth: "220px", fieldSizing: "content", height: "20px", fontSize: "11px", padding: "0 4px" }}
               value={branchFilter}
               onChange={(e) => {
                 const br = (e.target as HTMLSelectElement).value;

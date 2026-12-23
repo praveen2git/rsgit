@@ -233,6 +233,15 @@ test.describe("F14 UI layout bounds, header clipping, dropdown sizing, and Stand
     await registerRepoThroughUI(page, repo);
     await page.getByRole("button", { name: /log \/ graph/i }).click();
     await page.getByText("long lines", { exact: true }).first().click();
+    // The whole "Current Branch (HEAD)" label fits beside the 16px arrow.
+    const spare = await page.getByLabel("Filter commits by branch").evaluate((el: HTMLSelectElement) => {
+      const cs = getComputedStyle(el);
+      const ctx = document.createElement("canvas").getContext("2d")!;
+      ctx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+      const text = ctx.measureText(el.selectedOptions[0].text).width;
+      return el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 16 - text;
+    });
+    expect(spare).toBeGreaterThanOrEqual(-1);
     const fileRow = page.getByLabel("Changed files list").getByRole("button", { name: /app\.txt/ });
     if (!(await fileRow.isVisible())) await page.getByText(/changed files \(1\)/i).click();
     await fileRow.click();
@@ -282,5 +291,17 @@ test.describe("F14 UI layout bounds, header clipping, dropdown sizing, and Stand
     const box = (await dialog.locator("> div").boundingBox())!;
     expect(box.width).toBeGreaterThan(1880);
     expect(box.height).toBeGreaterThan(1040);
+    await close.click();
+
+    // Index Editor fills the window too.
+    fs.appendFileSync(path.join(repo, "app.txt"), "dirty\n");
+    await page.getByRole("button", { name: "Standard", exact: true }).click();
+    await page.getByRole("button", { name: "app.txt", exact: true }).first().click();
+    await page.getByRole("button", { name: "Index Editor", exact: true }).click();
+    const editor = page.getByRole("dialog", { name: /index editor/i });
+    await expect(editor).toBeVisible();
+    const editorBox = (await editor.locator("> div").boundingBox())!;
+    expect(editorBox.width).toBeGreaterThan(1860);
+    expect(editorBox.height).toBeGreaterThan(1020);
   });
 });

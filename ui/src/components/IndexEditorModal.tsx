@@ -229,9 +229,8 @@ export function IndexEditorModal({
       <div
         className="wb-modal"
         style={{
-          maxWidth: "1120px",
-          width: "96vw",
-          height: "82vh",
+          maxWidth: "none",
+          height: "100%",
           display: "flex",
           flexDirection: "column",
           gap: "var(--space-3)",
