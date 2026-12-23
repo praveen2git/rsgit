@@ -15,7 +15,7 @@
   <main style="max-width: 720px; margin: 0 auto; line-height: 1.65;">
     <p><a href="./index.html" style="color: var(--color-accent); text-decoration: none; font-weight: 500;">&larr; Back to RSGit</a></p>
     <h1>Privacy Policy</h1>
-    <p style="color: var(--color-text-muted);">Effective date: 2026-12-21</p>
+    <p style="color: var(--color-text-muted);">Effective date: 2026-12-23</p>
 
     <h2>1. Local-First, No Telemetry</h2>
     <p>RSGit is a free, MIT-licensed desktop Git client that runs entirely on your workstation. It sends no analytics, telemetry, crash reports, or background tracking data to any RSGit server.</p>
@@ -26,7 +26,7 @@
     <h2>3. External Requests You Control</h2>
     <ul>
       <li><strong>Git remotes &amp; hosting providers:</strong> GitHub, GitLab, Bitbucket, and AWS CodeCommit are contacted directly from your machine only when you configure an account or run sync/PR actions.</li>
-      <li><strong>Update checks:</strong> Clicking <em>Check Now</em> in <em>Preferences &rarr; RSGit Updates</em> (or enabling automatic checks) queries the public GitHub Releases API (<code>api.github.com/repos/praveen2git/rsgit/releases/latest</code>).</li>
+      <li><strong>Update checks:</strong> RSGit queries the public GitHub Releases API (<code>api.github.com/repos/praveen2git/rsgit/releases/latest</code>) each time it starts, and when you click <em>Check Now</em>. The request contains the RSGit version, and GitHub sees your IP address. Nothing is downloaded or installed automatically. To turn off the startup check, choose <em>Check for updates manually only</em> or <em>Do not check for updates</em> in <em>Preferences &rarr; RSGit Updates</em>.</li>
       <li><strong>Local AI CLIs:</strong> If you opt into AI commit message generation, RSGit invokes your locally installed Codex or Claude CLI with the current diff.</li>
     </ul>
 
