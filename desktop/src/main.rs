@@ -1,17 +1,19 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use rsgit_daemon::{start_daemon, DaemonConfig};
+use std::collections::HashMap;
 use std::net::TcpListener;
 use std::path::PathBuf;
 use std::sync::{mpsc, Arc};
 use tao::dpi::LogicalSize;
 use tao::event::{Event, WindowEvent};
-use tao::event_loop::{ControlFlow, EventLoopBuilder};
-use tao::window::{Icon, WindowBuilder};
-use wry::{WebContext, WebViewBuilder};
+use tao::event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy, EventLoopWindowTarget};
+use tao::window::{Icon, Window, WindowBuilder};
+use wry::{WebContext, WebView, WebViewBuilder};
 
 enum UserEvent {
     PickFolder(mpsc::Sender<Option<String>>),
+    OpenWindow(String),
 }
 
 fn parse_arg(flag: &str) -> Option<String> {
@@ -100,6 +102,38 @@ fn portable_webview_dir() -> Option<PathBuf> {
     }
 }
 
+/// Opens one app window. A new-window request for `app_origin` opens another native window;
+/// any other http(s) URL goes to the system browser.
+fn open_app_window(
+    target: &EventLoopWindowTarget<UserEvent>,
+    web_context: &mut WebContext,
+    proxy: EventLoopProxy<UserEvent>,
+    app_origin: String,
+    url: &str,
+    title: &str,
+    maximized: bool,
+) -> Result<(WebView, Window), Box<dyn std::error::Error>> {
+    let window = WindowBuilder::new()
+        .with_title(title)
+        .with_inner_size(LogicalSize::new(1380.0, 860.0))
+        .with_min_inner_size(LogicalSize::new(960.0, 620.0))
+        .with_maximized(maximized)
+        .with_window_icon(build_app_icon())
+        .build(target)?;
+    let builder = WebViewBuilder::with_web_context(web_context)
+        .with_url(url)
+        .with_new_window_req_handler(move |req_url| {
+            if req_url.starts_with(&app_origin) {
+                let _ = proxy.send_event(UserEvent::OpenWindow(req_url));
+            } else if req_url.starts_with("https://") || req_url.starts_with("http://") {
+                let _ = open::that(&req_url);
+            }
+            false
+        });
+    let webview = builder.build(&window)?;
+    Ok((webview, window))
+}
+
 fn main() {
     let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
     let proxy = event_loop.create_proxy();
@@ -137,44 +171,60 @@ fn main() {
         let _ = started.serve().await;
     });
 
-    let mut builder = WindowBuilder::new()
-        .with_title(format!("RSGit - {}", env!("CARGO_PKG_VERSION")))
-        .with_inner_size(LogicalSize::new(1380.0, 860.0))
-        .with_min_inner_size(LogicalSize::new(960.0, 620.0));
-    if let Some(icon) = build_app_icon() {
-        builder = builder.with_window_icon(Some(icon));
-    }
-    let window = builder
-        .build(&event_loop)
-        .expect("Failed to create RSGit desktop window");
-
+    // "http://127.0.0.1:PORT/": the trailing slash keeps other ports from matching.
+    let app_origin = app_url.split('#').next().unwrap_or(&app_url).to_string();
+    let title = format!("RSGit - {}", env!("CARGO_PKG_VERSION"));
     let mut web_context = WebContext::new(portable_webview_dir());
-    let _webview = WebViewBuilder::with_web_context(&mut web_context)
-        .with_url(&app_url)
-        .with_new_window_req_handler(|req_url| {
-            if req_url.starts_with("https://") || req_url.starts_with("http://") {
-                let _ = open::that(&req_url);
-            }
-            false
-        })
-        .build(&window)
-        .expect("Failed to initialize native webview");
+    let main_window = open_app_window(
+        &event_loop,
+        &mut web_context,
+        proxy.clone(),
+        app_origin.clone(),
+        &app_url,
+        &title,
+        false,
+    )
+    .expect("Failed to create RSGit desktop window");
+    // Each value drops its webview before its window.
+    let mut windows = HashMap::from([(main_window.1.id(), main_window)]);
 
-    event_loop.run(move |event, _, control_flow| {
+    event_loop.run(move |event, target, control_flow| {
         *control_flow = ControlFlow::Wait;
         match event {
             Event::WindowEvent {
+                window_id,
                 event: WindowEvent::CloseRequested,
                 ..
             } => {
-                *control_flow = ControlFlow::Exit;
+                windows.remove(&window_id);
+                if windows.is_empty() {
+                    *control_flow = ControlFlow::Exit;
+                }
+            }
+            Event::UserEvent(UserEvent::OpenWindow(url)) => {
+                let maximized = windows.values().any(|(_, w)| w.is_focused() && w.is_maximized());
+                match open_app_window(
+                    target,
+                    &mut web_context,
+                    proxy.clone(),
+                    app_origin.clone(),
+                    &url,
+                    &format!("{title} (Log)"),
+                    maximized,
+                ) {
+                    Ok(opened) => {
+                        windows.insert(opened.1.id(), opened);
+                    }
+                    Err(err) => eprintln!("Failed to open Log window: {err}"),
+                }
             }
             Event::UserEvent(UserEvent::PickFolder(reply_tx)) => {
-                let picked = rfd::FileDialog::new()
-                    .set_title("Select Git Repository Folder")
-                    .set_parent(&window)
-                    .pick_folder()
-                    .map(|p| p.to_string_lossy().into_owned());
+                let mut dialog = rfd::FileDialog::new().set_title("Select Git Repository Folder");
+                let parent = windows.values().find(|(_, w)| w.is_focused()).or(windows.values().next());
+                if let Some((_, window)) = parent {
+                    dialog = dialog.set_parent(window);
+                }
+                let picked = dialog.pick_folder().map(|p| p.to_string_lossy().into_owned());
                 let _ = reply_tx.send(picked);
             }
             _ => {}

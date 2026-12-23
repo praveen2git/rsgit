@@ -2,7 +2,7 @@ import { render } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import "./index.css";
 import { api, connectRepoEvents } from "./api/client";
-import { initSessionTokenFromHash, sessionToken, setManualToken } from "./state/auth";
+import { initSessionTokenFromHash, logWindowTarget, sessionToken, setManualToken } from "./state/auth";
 import {
   activeRepoId,
   activeScreen,
@@ -13,6 +13,7 @@ import {
   diffLoading,
   diffScope,
   diffWordWrap,
+  emitUiTrigger,
   graphBranchFilter,
   graphSearchQuery,
   hasFolderPicker,
@@ -39,6 +40,7 @@ import {
   updateGraphRingBuffer,
   type ScreenId,
 } from "./state/store";
+import { installAutoTooltips } from "./utils/tooltip";
 import { Button, Input } from "./components/Primitives";
 import { Shell } from "./components/Shell";
 import { BlameWindow } from "./screens/BlameWindow";
@@ -59,6 +61,7 @@ import {
 } from "./state/extendedPreferences";
 
 initSessionTokenFromHash();
+installAutoTooltips();
 applyAccentColors();
 applyEditorPreferencesCss(extendedPrefs.value);
 
@@ -192,7 +195,12 @@ function App() {
             ? (settings["hl.activeRepoId"] as string)
             : rawTabs[0] ?? null;
 
-        if (extLoaded.mainWindow.reopenLastRepos) {
+        if (logWindowTarget && validIds.has(logWindowTarget.repoId)) {
+          openTabIds.value = [logWindowTarget.repoId];
+          activeRepoId.value = logWindowTarget.repoId;
+          activeScreen.value = "S06";
+          emitUiTrigger("reveal_commit", logWindowTarget.commit);
+        } else if (extLoaded.mainWindow.reopenLastRepos) {
           if (rawTabs.length > 0 && openTabIds.value.length === 0) {
             openTabIds.value = rawTabs;
           }
@@ -232,7 +240,8 @@ function App() {
   }, [sessionToken.value]);
 
   useEffect(() => {
-    if (!sessionToken.value || !settingsHydratedRef.current) return;
+    // A separate Log window must not replace the main window's saved tabs and screen.
+    if (logWindowTarget || !sessionToken.value || !settingsHydratedRef.current) return;
     persistUiSetting("hl.openTabs", openTabIds.value);
     persistUiSetting("hl.activeRepoId", activeRepoId.value);
     if (

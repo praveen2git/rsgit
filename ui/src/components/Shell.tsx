@@ -249,6 +249,9 @@ export function Shell({
       } else if (!inInput && matchCombo(e, sc["repo.push"]) && activeRepoId.value) {
         e.preventDefault();
         handlePushClick();
+      } else if (e.key === "F6") {
+        e.preventDefault();
+        emitUiTrigger(e.shiftKey ? "prev_change" : "next_change");
       } else if (e.key === "F4" && selectedFilePath.value) {
         e.preventDefault();
         fileCompareTarget.value = {

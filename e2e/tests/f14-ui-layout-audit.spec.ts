@@ -191,4 +191,96 @@ test.describe("F14 UI layout bounds, header clipping, dropdown sizing, and Stand
     await commitFiles.getByRole("button", { name: "app.txt" }).click();
     await expect(page.getByLabel("Changes diff content")).toContainText("second commit line");
   });
+
+  test("Double-clicking a Journal commit opens a Log window on it and leaves the main window alone", async ({ page }) => {
+    const repo = createSeedRepo(daemon.tmpDir, "log-window");
+    for (let i = 1; i <= 60; i++) {
+      execFileSync("git", ["-C", repo, "commit", "--allow-empty", "-m", `filler ${i}`]);
+    }
+    await page.goto(daemon.url);
+    await registerRepoThroughUI(page, repo);
+    const row = page.locator('[aria-label="Journal commits"] button.wb-history-row', { hasText: "initial commit" });
+    const popupPromise = page.waitForEvent("popup");
+    await row.dblclick();
+    const log = await popupPromise;
+    attachPageGuards(log);
+
+    const selected = log.locator("[data-commit-row]", { hasText: "initial commit" });
+    await expect(selected).toBeInViewport();
+    await expect(log.getByText(/changed files \(1\)/i)).toBeVisible();
+    expect(log.url()).not.toContain("token=");
+    await expect(page.getByRole("button", { name: "Standard", exact: true })).toHaveClass(/wb-btn-primary/);
+
+    // The Log window must not overwrite the saved screen of the main window.
+    await page.waitForTimeout(400);
+    const saved = await page.request.get(`${daemon.baseUrl}/api/local/settings`, {
+      headers: { Authorization: `Bearer ${daemon.token}` },
+    });
+    expect((await saved.json()).settings["hl.activeScreen"]).toBe("S04");
+    await log.close();
+  });
+
+  test("Log side-by-side diff keeps long lines in their own pane, and File Compare fills the window", async ({ page }) => {
+    const repo = createSeedRepo(daemon.tmpDir, "long-lines");
+    const long = (tag: string) => `${tag} ${"x".repeat(400)} end`;
+    fs.writeFileSync(path.join(repo, "app.txt"), `${long("context")}\nold\n`);
+    execFileSync("git", ["-C", repo, "commit", "-am", `subject ${"z".repeat(400)}`]);
+    fs.writeFileSync(path.join(repo, "app.txt"), `${long("context")}\n${long("new")}${"y".repeat(100)}\nextra\n`);
+    execFileSync("git", ["-C", repo, "commit", "-am", "long lines"]);
+
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await page.goto(daemon.url);
+    await registerRepoThroughUI(page, repo);
+    await page.getByRole("button", { name: /log \/ graph/i }).click();
+    await page.getByText("long lines", { exact: true }).first().click();
+    const fileRow = page.getByLabel("Changed files list").getByRole("button", { name: /app\.txt/ });
+    if (!(await fileRow.isVisible())) await page.getByText(/changed files \(1\)/i).click();
+    await fileRow.click();
+    // Tooltips: explicit with shortcut, cut-off text, and icon-only controls.
+    await expect(page.getByRole("button", { name: "Previous commit diff hunk" })).toHaveAttribute("title", /Shift\+F6/);
+    const cut = page.locator("[data-commit-row] span", { hasText: /^subject z+$/ }).last();
+    await cut.hover();
+    await expect(page.locator('[data-commit-row] [title^="subject zzz"]').first()).toBeAttached();
+    // Log starts with Word-Wrap on.
+    await page.getByRole("button", { name: "Word-Wrap" }).click();
+
+    const left = page.locator('[data-diff-side="left"]');
+    const right = page.locator('[data-diff-side="right"]');
+    await expect(left).toBeVisible();
+    const lb = (await left.boundingBox())!;
+    const rb = (await right.boundingBox())!;
+    expect(lb.x + lb.width).toBeLessThanOrEqual(rb.x + 1);
+    const pane = (el: Element) => ({
+      overflowX: getComputedStyle(el).overflowX,
+      max: el.scrollWidth - el.clientWidth,
+      at: el.scrollLeft,
+      tops: Array.from(el.querySelectorAll(".wb-diff-line")).map((r) => Math.round(r.getBoundingClientRect().top)),
+      rowsFull: Array.from(el.querySelectorAll(".wb-diff-line")).every((r) => r.scrollWidth <= r.clientWidth + 1),
+    });
+    const l = await left.evaluate(pane);
+    const r = await right.evaluate(pane);
+    expect(l.overflowX).toBe("auto");
+    expect(l.max).toBeGreaterThan(0);
+    expect(l.tops).toEqual(r.tops);
+    expect(l.rowsFull && r.rowsFull).toBe(true);
+
+    // Right is longer: left follows to its own end and must not pull right back.
+    await right.evaluate((el) => { el.scrollLeft = el.scrollWidth; });
+    await expect.poll(async () => (await left.evaluate(pane)).at).toBeGreaterThanOrEqual(l.max - 1);
+    await page.waitForTimeout(100);
+    expect((await right.evaluate(pane)).at).toBeGreaterThanOrEqual(r.max - 1);
+    await left.evaluate((el) => { el.scrollLeft = 50; });
+    await expect.poll(async () => (await right.evaluate(pane)).at).toBe(50);
+
+    if (!(await fileRow.isVisible())) await page.getByText(/changed files \(1\)/i).click();
+    await fileRow.dblclick();
+    const dialog = page.getByRole("dialog", { name: /File Compare/ });
+    await expect(dialog).toBeVisible();
+    const close = dialog.getByRole("button", { name: "Close File Compare" });
+    await close.hover();
+    await expect(close).toHaveAttribute("title", "Close File Compare");
+    const box = (await dialog.locator("> div").boundingBox())!;
+    expect(box.width).toBeGreaterThan(1880);
+    expect(box.height).toBeGreaterThan(1040);
+  });
 });

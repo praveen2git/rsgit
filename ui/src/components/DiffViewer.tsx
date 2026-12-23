@@ -36,6 +36,22 @@ function buildSideBySideRows(
   return rows;
 }
 
+// The pane we scrolled ourselves; its scroll event must not bounce back.
+let syncedPane: Element | null = null;
+
+function syncSideScroll(e: { currentTarget: HTMLElement }) {
+  const src = e.currentTarget;
+  if (syncedPane === src) {
+    syncedPane = null;
+    return;
+  }
+  const other = src.nextElementSibling ?? src.previousElementSibling;
+  if (!other) return;
+  const before = other.scrollLeft;
+  other.scrollLeft = src.scrollLeft;
+  syncedPane = other.scrollLeft !== before ? other : null;
+}
+
 export function DiffViewer({
   diff,
   loading,
@@ -168,6 +184,27 @@ export function DiffViewer({
     ? { whiteSpace: "pre-wrap" as const, overflowWrap: "anywhere" as const }
     : { whiteSpace: "pre" as const };
 
+  const renderSideCell = (line: DiffLine | null, side: "left" | "right") => (
+    <div className={`wb-diff-line ${line && line.kind !== "context" ? line.kind : ""}`} style={{ minWidth: 0 }}>
+      {showLineNumbers ? (
+        <span
+          style={{
+            width: "42px",
+            textAlign: "right",
+            paddingRight: "8px",
+            color: "var(--editor-gutter-fg, var(--color-text-muted))",
+            flexShrink: 0,
+            fontVariantNumeric: "tabular-nums",
+            userSelect: "none",
+          }}
+        >
+          {(side === "left" ? line?.oldLine : line?.newLine) ?? ""}
+        </span>
+      ) : null}
+      <span style={{ flex: 1, minWidth: 0, ...wrapStyle }}>{renderLineText(line?.text ?? "")}</span>
+    </div>
+  );
+
   return (
     <div style={{ opacity: loading ? 0.65 : 1, transition: "opacity 100ms ease" }}>
       {diff.hunks.map((hunk, idx) => {
@@ -263,58 +300,39 @@ export function DiffViewer({
             ) : null}
 
             {layout === "side_by_side" ? (
-              <div style={{ overflowX: effectiveWrap ? "hidden" : "auto" }}>
-                {buildSideBySideRows(hunk.lines).map((row, ri) => (
-                  <div
-                    key={`${hunk.index}-sbs-${ri}`}
-                    style={{
-                      display: "grid",
-                      gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)",
-                      borderBottom: "1px solid transparent",
-                    }}
-                  >
+              effectiveWrap ? (
+                <div style={{ overflowX: "hidden" }}>
+                  {buildSideBySideRows(hunk.lines).map((row, ri) => (
                     <div
-                      className={`wb-diff-line ${row.left?.kind === "del" ? "del" : ""}`}
-                      style={{ borderRight: "1px solid var(--wb-gutter)", minWidth: 0 }}
+                      key={`${hunk.index}-sbs-${ri}`}
+                      style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)" }}
                     >
-                      {showLineNumbers ? (
-                        <span
-                          style={{
-                            width: "42px",
-                            textAlign: "right",
-                            paddingRight: "8px",
-                            color: "var(--editor-gutter-fg, var(--color-text-muted))",
-                            flexShrink: 0,
-                            fontVariantNumeric: "tabular-nums",
-                            userSelect: "none",
-                          }}
-                        >
-                          {row.left?.oldLine ?? ""}
-                        </span>
-                      ) : null}
-                      <span style={{ flex: 1, minWidth: 0, ...wrapStyle }}>{renderLineText(row.left?.text ?? "")}</span>
+                      <div style={{ borderRight: "1px solid var(--wb-gutter)", minWidth: 0, display: "grid" }}>
+                        {renderSideCell(row.left, "left")}
+                      </div>
+                      <div style={{ minWidth: 0, display: "grid" }}>{renderSideCell(row.right, "right")}</div>
                     </div>
-                    <div className={`wb-diff-line ${row.right?.kind === "add" ? "add" : ""}`} style={{ minWidth: 0 }}>
-                      {showLineNumbers ? (
-                        <span
-                          style={{
-                            width: "42px",
-                            textAlign: "right",
-                            paddingRight: "8px",
-                            color: "var(--editor-gutter-fg, var(--color-text-muted))",
-                            flexShrink: 0,
-                            fontVariantNumeric: "tabular-nums",
-                            userSelect: "none",
-                          }}
-                        >
-                          {row.right?.newLine ?? ""}
-                        </span>
-                      ) : null}
-                      <span style={{ flex: 1, minWidth: 0, ...wrapStyle }}>{renderLineText(row.right?.text ?? "")}</span>
+                  ))}
+                </div>
+              ) : (
+                <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)" }}>
+                  {(["left", "right"] as const).map((side) => (
+                    <div
+                      key={side}
+                      data-diff-side={side}
+                      onScroll={syncSideScroll}
+                      style={{
+                        overflowX: "auto",
+                        borderRight: side === "left" ? "1px solid var(--wb-gutter)" : undefined,
+                      }}
+                    >
+                      <div style={{ width: "max-content", minWidth: "100%" }}>
+                        {buildSideBySideRows(hunk.lines).map((row) => renderSideCell(row[side], side))}
+                      </div>
                     </div>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              )
             ) : (
               hunk.lines.map((line, li) => {
                 const key = `${hunk.index}:${li}`;

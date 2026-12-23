@@ -224,6 +224,14 @@ export function LogGraphWindow() {
     }
   }, [uiTriggerEvent.value]);
 
+  const selectedOid = selectedCommit?.oid;
+  const selectedRow = graphRows.value.find((r) => r.oid === selectedOid);
+  useEffect(() => {
+    if (!selectedRow) return;
+    selectedCommitRow.value = selectedRow;
+    document.querySelector(`[data-commit-row="${selectedRow.oid}"]`)?.scrollIntoView({ block: "nearest" });
+  }, [selectedRow?.oid]);
+
   const reposPane = useRepositoriesPane();
   const branchesPane = useBranchesPane({
     mode: "log",
@@ -431,6 +439,7 @@ export function LogGraphWindow() {
             return (
               <div
                 key={row.oid}
+                data-commit-row={row.oid}
                 className="wb-history-row"
                 style={{
                   display: "flex",
@@ -891,6 +900,7 @@ export function LogGraphWindow() {
             size="sm"
             variant="ghost"
             aria-label="Previous commit diff hunk"
+            title="Go to previous change (Shift+F6)"
             style={{ height: "20px", padding: "0 4px" }}
             disabled={!commitDiff?.hunks.length}
             onClick={() => jumpHunk(-1)}
@@ -901,6 +911,7 @@ export function LogGraphWindow() {
             size="sm"
             variant="ghost"
             aria-label="Next commit diff hunk"
+            title="Go to next change (F6)"
             style={{ height: "20px", padding: "0 4px" }}
             disabled={!commitDiff?.hunks.length}
             onClick={() => jumpHunk(1)}

@@ -238,8 +238,8 @@ export function FileCompareModal() {
     >
       <div
         style={{
-          width: "min(1340px, 96vw)",
-          height: "min(860px, 92vh)",
+          width: "100%",
+          height: "100%",
           background: "var(--color-bg)",
           border: "1px solid var(--color-border)",
           borderRadius: "var(--radius-md)",

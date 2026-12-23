@@ -27,6 +27,20 @@ export function initSessionTokenFromHash(): void {
   }
 }
 
+const bootParams = new URLSearchParams(window.location.hash.slice(1));
+
+/** Set when this window was opened by openLogWindow; null in the main window. */
+export const logWindowTarget =
+  bootParams.has("log") && bootParams.has("commit")
+    ? { repoId: bootParams.get("log")!, commit: bootParams.get("commit")! }
+    : null;
+
+/** Opens the Log in its own window. The desktop shell catches this URL and creates a native window. */
+export function openLogWindow(repoId: string, commit: string): void {
+  const params = new URLSearchParams({ token: sessionToken.value, log: repoId, commit });
+  window.open(`${window.location.origin}/#${params}`, "_blank", "popup,width=1380,height=860");
+}
+
 export function setManualToken(token: string): void {
   sessionToken.value = token.trim();
 }

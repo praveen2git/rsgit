@@ -9,6 +9,7 @@ import {
   SlidersHorizontal,
 } from "lucide-preact";
 import { api } from "../api/client";
+import { openLogWindow } from "../state/auth";
 import {
   activeRepoId,
   activeScreen,
@@ -851,8 +852,7 @@ export function StandardWindow({
                   void inspectJournalCommit(row);
                 }}
                 onDblClick={() => {
-                  selectedCommitRow.value = row;
-                  activeScreen.value = "S06";
+                  if (repoId) openLogWindow(repoId, row.oid);
                 }}
                 style={{
                   width: "100%",
@@ -892,6 +892,7 @@ export function StandardWindow({
             size="sm"
             variant="ghost"
             aria-label="Previous diff hunk"
+            title="Go to previous change (Shift+F6)"
             style={{ height: "20px", padding: "0 4px" }}
             disabled={!activeDiff?.hunks.length}
             onClick={() => jumpHunk(-1)}
@@ -902,6 +903,7 @@ export function StandardWindow({
             size="sm"
             variant="ghost"
             aria-label="Next diff hunk"
+            title="Go to next change (F6)"
             style={{ height: "20px", padding: "0 4px" }}
             disabled={!activeDiff?.hunks.length}
             onClick={() => jumpHunk(1)}
