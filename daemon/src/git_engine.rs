@@ -2864,6 +2864,10 @@ pub async fn list_working_tree(repo_root: &Path) -> Result<WorkingTreeResponse, 
         }
         files.sort_by(|a, b| a.path.cmp(&b.path));
 
+        // `git submodule` is a shell script and takes about a second on Windows, so run it only when needed.
+        if !root.join(".gitmodules").is_file() {
+            return Ok(WorkingTreeResponse { files, submodules: Vec::new() });
+        }
         let sub_out = git_cmd()
             .arg("-C")
             .arg(&root)

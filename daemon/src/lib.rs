@@ -480,6 +480,23 @@ mod tests {
         let wts_after = git_engine::remove_worktree(&mutexes, &repo_dir, &wt_dest).await.unwrap();
         assert_eq!(wts_after.len(), 1);
 
+        // Without .gitmodules the slow submodule check is skipped; with it, submodules are listed.
+        assert!(wt_resp.submodules.is_empty());
+        let lib_dir = tmp.join("lib-repo");
+        for args in [
+            vec!["clone", "-q", repo_dir.to_str().unwrap(), lib_dir.to_str().unwrap()],
+            vec![
+                "-C", repo_dir.to_str().unwrap(), "-c", "protocol.file.allow=always",
+                "submodule", "add", "-q", lib_dir.to_str().unwrap(), "vendor/lib",
+            ],
+        ] {
+            let out = std::process::Command::new("git").args(&args).output().unwrap();
+            assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        }
+        let with_sub = git_engine::list_working_tree(&repo_dir).await.unwrap();
+        assert_eq!(with_sub.submodules.len(), 1);
+        assert_eq!(with_sub.submodules[0].path, "vendor/lib");
+
         let _ = std::fs::remove_dir_all(&tmp);
     }
 

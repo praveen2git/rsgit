@@ -2205,7 +2205,7 @@ dependencies = [
 
 [[package]]
 name = "rsgit-daemon"
-version = "1.0.8"
+version = "1.0.9"
 dependencies = [
  "axum",
  "dirs",
