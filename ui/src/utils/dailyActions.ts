@@ -1,4 +1,4 @@
-import { api } from "../api/client";
+import { api, repoRead } from "../api/client";
 import {
   activeRepoId,
   activeScreen,
@@ -44,13 +44,15 @@ function fetchFilteredGraph(repoId: string) {
 }
 
 export async function refreshRepoSnapshot(repoId: string): Promise<void> {
-  const [st, refs, graphRes, stashesRes, wtRes] = await Promise.all([
-    api.getStatus(repoId),
-    api.getRefs(repoId),
-    fetchFilteredGraph(repoId),
-    api.listStashes(repoId).catch(() => ({ stashes: [] })),
-    api.listWorktrees(repoId).catch(() => ({ worktrees: [] })),
-  ]);
+  const [st, refs, graphRes, stashesRes, wtRes] = await repoRead(repoId, () =>
+    Promise.all([
+      api.getStatus(repoId),
+      api.getRefs(repoId),
+      fetchFilteredGraph(repoId),
+      api.listStashes(repoId).catch(() => ({ stashes: [] })),
+      api.listWorktrees(repoId).catch(() => ({ worktrees: [] })),
+    ])
+  );
   repoStatus.value = st;
   refsSummary.value = refs;
   repoStashes.value = stashesRes.stashes;

@@ -71,7 +71,8 @@ test.describe("F15 destructive actions ask first, sync follows the upstream", ()
     expect(fs.existsSync(app)).toBe(true);
     await discard.click();
     await answer(page, "Discard Changes", "Discard");
-    await expect.poll(() => fs.readFileSync(app, "utf8")).toContain("line1");
+    // git removes the file before it writes the old version back.
+    await expect.poll(() => fs.existsSync(app) && fs.readFileSync(app, "utf8")).toContain("line1");
 
     await openMenu(page, "Local", "Clean Working Tree...");
     await answer(page, "Clean Working Tree", "Cancel");
@@ -227,7 +228,10 @@ test.describe("F15 destructive actions ask first, sync follows the upstream", ()
     }, { times: 1 });
     await page.getByRole("button", { name: "Refresh", exact: true }).click();
     await read;
+    // The box ticks on click, before git has staged the file. Wait for the real answer.
+    const staged = page.waitForResponse("**/api/local/repos/*/stage");
     await box.click();
+    await staged;
     await expect(box).toBeChecked();
     await box.evaluate((el: HTMLInputElement) => {
       const w = window as unknown as { flipped: boolean };
@@ -289,6 +293,121 @@ test.describe("F15 destructive actions ask first, sync follows the upstream", ()
     await page.getByRole("button", { name: "Abort", exact: true }).click();
     await answer(page, "Abort merge", "Abort merge");
     await expect(banner).toHaveCount(0);
+  });
+
+  test("Old answers during pull and push never replace newer ones", async ({ page }) => {
+    test.setTimeout(60_000);
+    const repo = createSeedRepo(daemon.tmpDir, "sync-race-repo");
+    const remote = path.join(daemon.tmpDir, "sync-race-remote.git");
+    git(daemon.tmpDir, "clone", "-q", "--bare", repo, remote);
+    git(repo, "remote", "add", "origin", remote);
+    git(repo, "push", "-q", "-u", "origin", "main");
+    git(repo, "config", "pull.rebase", "false");
+    fs.writeFileSync(path.join(repo, "note.txt"), "note\n");
+    await page.goto(daemon.url);
+    await registerRepoThroughUI(page, repo);
+    const box = page.getByLabel("Stage note.txt");
+    await expect(box).not.toBeChecked();
+
+    // Lets git answer now, but delivers that answer only on release.
+    const holdNext = async (endpoint: string, patch: object = {}) => {
+      let release = () => {};
+      const held = new Promise<void>((resolve) => (release = resolve));
+      let done = () => {};
+      const answered = new Promise<void>((resolve) => (done = resolve));
+      await page.route(`**/api/local/repos/*/${endpoint}`, async (route) => {
+        const response = await route.fetch();
+        const json = { ...(await response.json()), ...patch };
+        done();
+        await held;
+        await route.fulfill({ response, json });
+      }, { times: 1 });
+      return { release: () => release(), answered };
+    };
+    const refresh = () => page.getByRole("button", { name: "Refresh", exact: true }).click();
+    /** Records every text that shows up, so a short flash is caught too. */
+    const watchFor = (pattern: string) =>
+      page.evaluate((source) => {
+        const w = window as unknown as { seen: boolean; watching: string };
+        w.seen = false;
+        w.watching = source;
+        const check = () => {
+          if (w.watching !== source) return;
+          const unchecked = document.querySelector<HTMLInputElement>('[aria-label="Stage note.txt"]')?.checked === false;
+          if (source === "unchecked" ? unchecked : new RegExp(source, "i").test(document.body.innerText)) w.seen = true;
+          requestAnimationFrame(check);
+        };
+        check();
+      }, pattern);
+    const seen = () => page.evaluate(() => (window as unknown as { seen: boolean }).seen);
+
+    const clickBox = async () => {
+      // The box ticks on click, before git has staged the file. Wait for the real answer.
+      const staged = page.waitForResponse("**/api/local/repos/*/stage");
+      await box.click();
+      await staged;
+    };
+
+    // A refresh waits for its slowest part: a status it already has must not be used once a file is staged.
+    const slowPart = await holdNext("refs");
+    const statusRead = page.waitForResponse("**/api/local/repos/*/status");
+    await refresh();
+    await Promise.all([slowPart.answered, statusRead]);
+    await clickBox();
+    await expect(box).toBeChecked();
+    await watchFor("unchecked");
+    slowPart.release();
+    await page.waitForTimeout(1200);
+    expect(await seen()).toBe(false);
+    await clickBox();
+    await expect(box).not.toBeChecked();
+    await page.waitForTimeout(800);
+
+    // Push: a file staged before the push answer arrives stays staged.
+    const push = await holdNext("sync");
+    await page.getByRole("button", { name: "Push", exact: true }).click();
+    await page.getByRole("dialog", { name: /push branch/i }).getByRole("button", { name: /confirm push/i }).click();
+    await push.answered;
+    await clickBox();
+    await expect(box).toBeChecked();
+    await watchFor("unchecked");
+    push.release();
+    await page.waitForTimeout(1200);
+    expect(await seen()).toBe(false);
+
+    // Pull into a conflict: its own rebase state is not shown, and an older read does not hide the merge.
+    git(repo, "commit", "-qm", "note");
+    const other = path.join(daemon.tmpDir, "other-clone");
+    git(daemon.tmpDir, "clone", "-q", remote, other);
+    fs.writeFileSync(path.join(other, "app.txt"), "theirs\n");
+    git(other, "-c", "user.name=QA", "-c", "user.email=qa@example.test", "commit", "-qam", "theirs");
+    git(other, "push", "-q");
+    fs.writeFileSync(path.join(repo, "app.txt"), "ours\n");
+    git(repo, "commit", "-qam", "ours");
+    await expect(page.getByText("ours", { exact: true }).first()).toBeVisible({ timeout: 15_000 });
+    await page.waitForTimeout(800);
+
+    const older = await holdNext("refs", { mergeState: "none" });
+    await refresh();
+    await older.answered;
+    const pull = await holdNext("sync");
+    await page.getByRole("button", { name: "Pull", exact: true }).click();
+    await page.getByRole("dialog", { name: /pull commits/i }).getByRole("button", { name: /confirm pull/i }).click();
+    await pull.answered;
+    const during = await holdNext("refs", { mergeState: "rebase" });
+    await refresh();
+    await during.answered;
+    await watchFor("rebase in progress");
+    during.release();
+    await page.waitForTimeout(800);
+    expect(await seen()).toBe(false);
+    pull.release();
+    await expect(page.getByText(/merge in progress/i)).toBeVisible({ timeout: 15_000 });
+    await watchFor("(rebase|conflict) in progress");
+    older.release();
+    await page.waitForTimeout(1200);
+    expect(await seen()).toBe(false);
+    await expect(page.getByText(/merge in progress/i)).toBeVisible();
   });
 
   test("Synchronize pushes, and a push to a differently named upstream asks first", async ({ page }) => {

@@ -8,7 +8,7 @@ import {
   Search,
   Tag,
 } from "lucide-preact";
-import { api } from "../api/client";
+import { api, repoRead } from "../api/client";
 import {
   activeRepoId,
   activeScreen,
@@ -177,7 +177,7 @@ export function LogGraphWindow() {
     globalSelectedCommitFile.value = null;
     setCommitDiff(null);
     if (repoId) {
-      api.getRefs(repoId).then((r) => { refsSummary.value = r; }).catch(() => {});
+      repoRead(repoId, () => api.getRefs(repoId)).then((r) => { refsSummary.value = r; }).catch(() => {});
     }
   }, [repoId]);
 

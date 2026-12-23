@@ -1006,14 +1006,17 @@ pub async fn stage_action(
             }
         }
         "discard" => {
-            let tracked = git_cmd()
+            let check = git_cmd()
                 .arg("-C")
                 .arg(repo_root)
                 .args(["ls-files", "--error-unmatch", "--", rel_path])
                 .output()
-                .map(|o| o.status.success())
-                .unwrap_or(false);
-            if tracked {
+                .map_err(|e| e.to_string())?;
+            // Exit code 1 means untracked. Any other failure must not delete the file.
+            if !matches!(check.status.code(), Some(0 | 1)) {
+                return Err(String::from_utf8_lossy(&check.stderr).to_string());
+            }
+            if check.status.success() {
                 git_cmd()
                     .arg("-C")
                     .arg(repo_root)

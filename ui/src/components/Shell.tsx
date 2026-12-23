@@ -776,7 +776,8 @@ export function Shell({
           </div>
         ) : null}
 
-        {activeRepo && ((refsSummary.value?.mergeState && refsSummary.value.mergeState !== "none") || files.some((f) => f.conflicted)) ? (
+        {/* A pull can rebase or merge by itself; offer Abort only once it has stopped. */}
+        {activeRepo && syncProgress.value?.op !== "pull" && ((refsSummary.value?.mergeState && refsSummary.value.mergeState !== "none") || files.some((f) => f.conflicted)) ? (
           <div
             role="status"
             style={{

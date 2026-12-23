@@ -1,7 +1,7 @@
 import { render } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import "./index.css";
-import { api, connectRepoEvents } from "./api/client";
+import { api, connectRepoEvents, repoRead } from "./api/client";
 import { initSessionTokenFromHash, logWindowTarget, sessionToken, setManualToken } from "./state/auth";
 import {
   activeRepoId,
@@ -87,21 +87,23 @@ function App() {
     if (!repoStatus.value) statusLoading.value = true;
     statusError.value = null;
     const seq = nextGraphReqSeq();
-    return Promise.all([
-      api.getStatus(repoId),
-      api.getRefs(repoId),
-      api.getGraph(
-        repoId,
-        0,
-        journalOptions.value.commitLimit,
-        graphSearchQuery.value || undefined,
-        graphBranchFilter.value || undefined,
-        journalOptions.value.showIncomingCommits,
-        journalOptions.value.compactHistory
-      ),
-      api.listStashes(repoId).catch(() => ({ stashes: [] })),
-      api.listWorktrees(repoId).catch(() => ({ worktrees: [] })),
-    ])
+    return repoRead(repoId, () =>
+      Promise.all([
+        api.getStatus(repoId),
+        api.getRefs(repoId),
+        api.getGraph(
+          repoId,
+          0,
+          journalOptions.value.commitLimit,
+          graphSearchQuery.value || undefined,
+          graphBranchFilter.value || undefined,
+          journalOptions.value.showIncomingCommits,
+          journalOptions.value.compactHistory
+        ),
+        api.listStashes(repoId).catch(() => ({ stashes: [] })),
+        api.listWorktrees(repoId).catch(() => ({ worktrees: [] })),
+      ])
+    )
       .then(([st, refs, graph, stashesRes, wtRes]) => {
         repoStatus.value = st;
         refsSummary.value = refs;

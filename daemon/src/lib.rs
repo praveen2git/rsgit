@@ -274,6 +274,17 @@ mod tests {
         git_engine::stage_action(&mutexes, &repo_dir, "app.txt", "stage", None).await.unwrap();
         let c1 = git_engine::commit(&mutexes, &repo_dir, "base commit", false, false, None).await.unwrap();
 
+        // Discard must not delete a file when git cannot tell whether it is tracked.
+        let index = repo_dir.join(".git").join("index");
+        let good_index = std::fs::read(&index).unwrap();
+        std::fs::write(&index, "broken").unwrap();
+        assert!(git_engine::stage_action(&mutexes, &repo_dir, "app.txt", "discard", None).await.is_err());
+        assert!(repo_dir.join("app.txt").is_file());
+        std::fs::write(&index, good_index).unwrap();
+        std::fs::write(repo_dir.join("new.txt"), "untracked").unwrap();
+        git_engine::stage_action(&mutexes, &repo_dir, "new.txt", "discard", None).await.unwrap();
+        assert!(!repo_dir.join("new.txt").exists());
+
         let details = git_engine::get_commit_details(&repo_dir, &c1).await.unwrap();
         assert_eq!(details.files.len(), 1);
         let blame = git_engine::load_blame_slice(&repo_dir, "app.txt", None, 0, 50).await.unwrap();

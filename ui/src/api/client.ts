@@ -55,7 +55,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   return (await res.json()) as T;
 }
 
-/** Last local Git change per repository. Pull and push are left out: status must not wait for the network. */
+/** Last Git change per repository. Pull, push and fetch are added only when they end, so reads never wait for the network. */
 const lastRepoWrite = new Map<string, Promise<unknown>>();
 
 /** Runs local Git changes one after another, in the order the user asked for them. */
@@ -65,8 +65,12 @@ function repoWrite<T>(repoId: string, run: () => Promise<T>): Promise<T> {
   return result;
 }
 
-/** Reads again if a local Git change ran meanwhile: the first answer could be out of date. */
-async function repoRead<T>(repoId: string, run: () => Promise<T>): Promise<T> {
+/**
+ * Reads again if a Git change ran or a sync ended meanwhile: the first answer could be out of date.
+ * Put reads that are applied together in one call, or one can go stale while it waits for the others.
+ * Do not nest it: every level would read everything again.
+ */
+export async function repoRead<T>(repoId: string, run: () => Promise<T>): Promise<T> {
   for (;;) {
     const write = lastRepoWrite.get(repoId);
     await write;
@@ -466,10 +470,9 @@ export const api = {
     });
   },
 
+  /** Call through repoRead. */
   getStatus(repoId: string) {
-    return repoRead(repoId, () =>
-      request<RepoStatus>(`/api/local/repos/${encodeURIComponent(repoId)}/status`)
-    );
+    return request<RepoStatus>(`/api/local/repos/${encodeURIComponent(repoId)}/status`);
   },
 
   getDiff(
@@ -596,10 +599,9 @@ export const api = {
     );
   },
 
+  /** Call through repoRead. */
   getRefs(repoId: string) {
-    return repoRead(repoId, () =>
-      request<RefsSummary>(`/api/local/repos/${encodeURIComponent(repoId)}/refs`)
-    );
+    return request<RefsSummary>(`/api/local/repos/${encodeURIComponent(repoId)}/refs`);
   },
 
   branchOp(
@@ -653,7 +655,7 @@ export const api = {
     );
   },
 
-  syncRepo(
+  async syncRepo(
     repoId: string,
     input: {
       op: "fetch" | "pull" | "push";
@@ -664,16 +666,28 @@ export const api = {
       targetConfirmed?: boolean;
     }
   ) {
-    return request<
-      | { confirmUpstream: string }
-      | { confirmUpstream?: undefined; summary: string; refs: RefsSummary; status: RepoStatus }
-    >(
-      `/api/local/repos/${encodeURIComponent(repoId)}/sync`,
-      {
-        method: "POST",
-        body: JSON.stringify(input),
+    const write = lastRepoWrite.get(repoId);
+    try {
+      const res = await request<
+        | { confirmUpstream: string }
+        | { confirmUpstream?: undefined; summary: string; refs: RefsSummary; status: RepoStatus }
+      >(
+        `/api/local/repos/${encodeURIComponent(repoId)}/sync`,
+        {
+          method: "POST",
+          body: JSON.stringify(input),
+        }
+      );
+      // Something was staged or committed during the sync, so its answer can be the older one.
+      if (res.confirmUpstream === undefined && lastRepoWrite.get(repoId) !== write) {
+        [res.refs, res.status] = await repoRead(repoId, () =>
+          Promise.all([api.getRefs(repoId), api.getStatus(repoId)])
+        );
       }
-    );
+      return res;
+    } finally {
+      void repoWrite(repoId, async () => {});
+    }
   },
 
   loadConflict(repoId: string, path: string) {

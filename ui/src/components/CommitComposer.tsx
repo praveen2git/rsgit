@@ -1,7 +1,7 @@
 import { useState } from "preact/hooks";
 import type { RefObject } from "preact";
 import { GitCommitHorizontal, Sparkles } from "lucide-preact";
-import { api } from "../api/client";
+import { api, repoRead } from "../api/client";
 import { extendedPrefs, getLowLevelBool, getLowLevelInt } from "../state/extendedPreferences";
 import {
   appendCommandOutput,
@@ -90,7 +90,7 @@ export function CommitComposer({
       const mode = ext.logAndWorkingTree.unstageCommitMode;
       if (!amend && mode !== "ask") {
         // The shown status can be out of date, so ask git before staging everything.
-        const current = (await api.getStatus(repoId)).files;
+        const current = (await repoRead(repoId, () => api.getStatus(repoId))).files;
         effectiveStaged = current.filter((f) => f.staged).length;
         if (effectiveStaged > 0 || current.length === 0) {
           // Commit exactly what is staged.
@@ -103,7 +103,7 @@ export function CommitComposer({
           for (const f of tracked) {
             await api.stageAction(repoId, { path: f.path, action: "stage" });
           }
-          const refreshed = await api.getStatus(repoId);
+          const refreshed = await repoRead(repoId, () => api.getStatus(repoId));
           repoStatus.value = refreshed;
           effectiveStaged = refreshed.files.filter((f) => f.staged).length;
         }
