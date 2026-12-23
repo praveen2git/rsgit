@@ -5,6 +5,7 @@ import path from "node:path";
 import {
   attachPageGuards,
   createSeedRepo,
+  expectAccessible,
   registerRepoThroughUI,
   startDaemon,
   type DaemonHandle,
@@ -218,6 +219,39 @@ test.describe("F14 UI layout bounds, header clipping, dropdown sizing, and Stand
     });
     expect((await saved.json()).settings["hl.activeScreen"]).toBe("S04");
     await log.close();
+  });
+
+  test("Text on selected rows is readable in the dark theme with every accent", async ({ page }) => {
+    test.setTimeout(120_000);
+    const repo = createSeedRepo(daemon.tmpDir, "dark-rows");
+    fs.writeFileSync(path.join(repo, "app.txt"), "line1\nline2 changed\nline3\n");
+    execFileSync("git", ["-C", repo, "commit", "-am", "second commit"]);
+    fs.writeFileSync(path.join(repo, "app.txt"), "dirty\n");
+    await page.goto(daemon.url);
+    await registerRepoThroughUI(page, repo);
+    await page.getByRole("button", { name: /toggle color theme/i }).click();
+    await page.waitForTimeout(400);
+
+    for (const [preset, custom] of [["rust"], ["classic"], ["forest"], ["violet"], ["slate"], ["custom", "#ffffff"], ["custom", "#ff5500"]]) {
+      const label = custom ?? preset;
+      const saved = await page.request.put(`${daemon.baseUrl}/api/local/settings`, {
+        headers: { Authorization: `Bearer ${daemon.token}` },
+        data: { entries: { "hl.accentPreset": preset, "hl.accentCustom": custom ?? "#0b5cad" } },
+      });
+      expect(saved.ok()).toBe(true);
+      await page.goto("about:blank");
+      await page.goto(daemon.url);
+      await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+      await page.getByRole("button", { name: "Standard", exact: true }).click();
+      await page.getByRole("button", { name: "app.txt", exact: true }).first().click();
+      await expect(page.getByLabel("Changes diff content")).toContainText("dirty");
+      await expectAccessible(page, `Standard dark ${label}`);
+      await page.getByRole("button", { name: "Log / Graph", exact: true }).click();
+      await page.getByText("second commit", { exact: true }).first().click();
+      await expect(page.getByText(/changed files \(1\)/i)).toBeVisible();
+      await expect(page.getByLabel("Commit diff viewer")).toContainText("line2 changed");
+      await expectAccessible(page, `Log dark ${label}`);
+    }
   });
 
   test("Log side-by-side diff keeps long lines in their own pane, and File Compare fills the window", async ({ page }) => {

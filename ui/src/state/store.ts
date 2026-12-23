@@ -1,6 +1,6 @@
 import { signal } from "@preact/signals";
 
-export const APP_VERSION = "1.0.6";
+export const APP_VERSION = "1.0.7";
 export const APP_NAME_WITH_VERSION = `RSGit - ${APP_VERSION}`;
 
 export type ScreenId =
@@ -556,8 +556,8 @@ export interface AccentPreset {
 
 export const ACCENT_PRESETS: AccentPreset[] = [
   { id: "rust", label: "RSGit Rust", light: "#b84414", dark: "#e06c3a", rowLight: "#fcede6", rowDark: "#382219" },
-  { id: "classic", label: "Classic Blue", light: "#0b5cad", dark: "#4da3ff", rowLight: "#dcebfa", rowDark: "#253b54" },
-  { id: "forest", label: "Emerald Forest", light: "#167342", dark: "#34b872", rowLight: "#e3f5ec", rowDark: "#1c3829" },
+  { id: "classic", label: "Classic Blue", light: "#0b5cad", dark: "#4da3ff", rowLight: "#dcebfa", rowDark: "#1d2f45" },
+  { id: "forest", label: "Emerald Forest", light: "#167342", dark: "#34b872", rowLight: "#e3f5ec", rowDark: "#1a3426" },
   { id: "violet", label: "Royal Indigo", light: "#6d28d9", dark: "#a78bfa", rowLight: "#ede9fe", rowDark: "#2c2246" },
   { id: "slate", label: "Monochrome Slate", light: "#334155", dark: "#94a3b8", rowLight: "#e2e8f0", rowDark: "#27303f" },
 ];
@@ -670,15 +670,19 @@ export const customAccentHex = signal<string>(
   })()
 );
 
-function pickContrastForeground(hex: string): string {
+function luminance(hex: string): number {
   const clean = hex.replace("#", "");
-  if (clean.length !== 6) return "#ffffff";
+  if (clean.length !== 6) return 0;
   const r = parseInt(clean.slice(0, 2), 16) / 255;
   const g = parseInt(clean.slice(2, 4), 16) / 255;
   const b = parseInt(clean.slice(4, 6), 16) / 255;
   const toLin = (c: number) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
-  const lum = 0.2126 * toLin(r) + 0.7152 * toLin(g) + 0.0722 * toLin(b);
-  return lum > 0.28 ? "#111111" : "#ffffff";
+  return 0.2126 * toLin(r) + 0.7152 * toLin(g) + 0.0722 * toLin(b);
+}
+
+/** Black or white, whichever is easier to read. At 0.179 both have a contrast of 4.58. */
+export function pickContrastForeground(hex: string): string {
+  return luminance(hex) > 0.179 ? "#000000" : "#ffffff";
 }
 
 export function applyAccentColors(): void {
@@ -690,9 +694,11 @@ export function applyAccentColors(): void {
     root.style.setProperty("--color-accent", hex);
     root.style.setProperty("--color-on-accent", pickContrastForeground(hex));
     root.style.setProperty("--color-lane-1", hex);
+    // Bright accents mix in less, so small text on a dark selected row stays readable.
+    const darkMix = luminance(hex) > 0.28 ? 12 : 18;
     root.style.setProperty(
       "--wb-row-selected",
-      isDark ? `color-mix(in srgb, ${hex} 26%, #141211)` : `color-mix(in srgb, ${hex} 14%, #ffffff)`
+      isDark ? `color-mix(in srgb, ${hex} ${darkMix}%, #141211)` : `color-mix(in srgb, ${hex} 14%, #ffffff)`
     );
     return;
   }

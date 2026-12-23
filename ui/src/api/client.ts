@@ -55,14 +55,24 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   return (await res.json()) as T;
 }
 
-/** Last stage or commit request per repository. */
-const lastIndexWrite = new Map<string, Promise<unknown>>();
+/** Last local Git change per repository. Pull and push are left out: status must not wait for the network. */
+const lastRepoWrite = new Map<string, Promise<unknown>>();
 
-/** Runs stage and commit requests one after another, in the order the user asked for them. */
-function indexWrite<T>(repoId: string, run: () => Promise<T>): Promise<T> {
-  const result = (lastIndexWrite.get(repoId) ?? Promise.resolve()).then(run);
-  lastIndexWrite.set(repoId, result.catch(() => {}));
+/** Runs local Git changes one after another, in the order the user asked for them. */
+function repoWrite<T>(repoId: string, run: () => Promise<T>): Promise<T> {
+  const result = (lastRepoWrite.get(repoId) ?? Promise.resolve()).then(run);
+  lastRepoWrite.set(repoId, result.catch(() => {}));
   return result;
+}
+
+/** Reads again if a local Git change ran meanwhile: the first answer could be out of date. */
+async function repoRead<T>(repoId: string, run: () => Promise<T>): Promise<T> {
+  for (;;) {
+    const write = lastRepoWrite.get(repoId);
+    await write;
+    const result = await run();
+    if (lastRepoWrite.get(repoId) === write) return result;
+  }
 }
 
 export const api = {
@@ -456,16 +466,10 @@ export const api = {
     });
   },
 
-  /** Never returns a status read while a stage or commit was running: it could be out of date. */
-  async getStatus(repoId: string): Promise<RepoStatus> {
-    for (;;) {
-      const write = lastIndexWrite.get(repoId);
-      await write;
-      const status = await request<RepoStatus>(
-        `/api/local/repos/${encodeURIComponent(repoId)}/status`
-      );
-      if (lastIndexWrite.get(repoId) === write) return status;
-    }
+  getStatus(repoId: string) {
+    return repoRead(repoId, () =>
+      request<RepoStatus>(`/api/local/repos/${encodeURIComponent(repoId)}/status`)
+    );
   },
 
   getDiff(
@@ -494,7 +498,7 @@ export const api = {
       patch?: string;
     }
   ) {
-    return indexWrite(repoId, () =>
+    return repoWrite(repoId, () =>
       request<{ status: RepoStatus }>(
         `/api/local/repos/${encodeURIComponent(repoId)}/stage`,
         {
@@ -514,7 +518,7 @@ export const api = {
       filePaths?: string[];
     }
   ) {
-    return indexWrite(repoId, () =>
+    return repoWrite(repoId, () =>
       request<{ commitSha: string; status: RepoStatus }>(
         `/api/local/repos/${encodeURIComponent(repoId)}/commit`,
         {
@@ -593,8 +597,8 @@ export const api = {
   },
 
   getRefs(repoId: string) {
-    return request<RefsSummary>(
-      `/api/local/repos/${encodeURIComponent(repoId)}/refs`
+    return repoRead(repoId, () =>
+      request<RefsSummary>(`/api/local/repos/${encodeURIComponent(repoId)}/refs`)
     );
   },
 
@@ -638,12 +642,14 @@ export const api = {
       force?: boolean;
     }
   ) {
-    return request<{ summary: string; refs: RefsSummary; status: RepoStatus }>(
-      `/api/local/repos/${encodeURIComponent(repoId)}/branches`,
-      {
-        method: "POST",
-        body: JSON.stringify(input),
-      }
+    return repoWrite(repoId, () =>
+      request<{ summary: string; refs: RefsSummary; status: RepoStatus }>(
+        `/api/local/repos/${encodeURIComponent(repoId)}/branches`,
+        {
+          method: "POST",
+          body: JSON.stringify(input),
+        }
+      )
     );
   },
 
@@ -680,22 +686,26 @@ export const api = {
     repoId: string,
     input: { path: string; content: string; markResolved?: boolean }
   ) {
-    return request<{ ok: boolean; status: RepoStatus }>(
-      `/api/local/repos/${encodeURIComponent(repoId)}/conflicts/resolve`,
-      {
-        method: "POST",
-        body: JSON.stringify(input),
-      }
+    return repoWrite(repoId, () =>
+      request<{ ok: boolean; status: RepoStatus }>(
+        `/api/local/repos/${encodeURIComponent(repoId)}/conflicts/resolve`,
+        {
+          method: "POST",
+          body: JSON.stringify(input),
+        }
+      )
     );
   },
 
   mergeStateOp(repoId: string, action: "continue" | "skip" | "abort") {
-    return request<{ summary: string; refs: RefsSummary; status: RepoStatus }>(
-      `/api/local/repos/${encodeURIComponent(repoId)}/merge-state`,
-      {
-        method: "POST",
-        body: JSON.stringify({ action }),
-      }
+    return repoWrite(repoId, () =>
+      request<{ summary: string; refs: RefsSummary; status: RepoStatus }>(
+        `/api/local/repos/${encodeURIComponent(repoId)}/merge-state`,
+        {
+          method: "POST",
+          body: JSON.stringify({ action }),
+        }
+      )
     );
   },
 
@@ -883,12 +893,14 @@ export const api = {
       todo: Array<{ action: "pick" | "squash" | "fixup" | "drop"; sha: string }>;
     }
   ) {
-    return request<{ result: { status: string; summary: string }; status: RepoStatus }>(
-      `/api/local/repos/${encodeURIComponent(repoId)}/rebase`,
-      {
-        method: "POST",
-        body: JSON.stringify(input),
-      }
+    return repoWrite(repoId, () =>
+      request<{ result: { status: string; summary: string }; status: RepoStatus }>(
+        `/api/local/repos/${encodeURIComponent(repoId)}/rebase`,
+        {
+          method: "POST",
+          body: JSON.stringify(input),
+        }
+      )
     );
   },
 

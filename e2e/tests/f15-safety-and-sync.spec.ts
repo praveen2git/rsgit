@@ -244,6 +244,53 @@ test.describe("F15 destructive actions ask first, sync follows the upstream", ()
     expect(await page.evaluate(() => (window as unknown as { flipped: boolean }).flipped)).toBe(false);
   });
 
+  test("A late answer about an old rebase does not change what Abort offers", async ({ page }) => {
+    const repo = createSeedRepo(daemon.tmpDir, "abort-label-repo");
+    git(repo, "checkout", "-q", "-b", "other");
+    fs.writeFileSync(path.join(repo, "app.txt"), "other side\n");
+    git(repo, "commit", "-qam", "other side");
+    git(repo, "checkout", "-q", "main");
+    fs.writeFileSync(path.join(repo, "app.txt"), "main side\n");
+    git(repo, "commit", "-qam", "main side");
+    await page.goto(daemon.url);
+    await registerRepoThroughUI(page, repo);
+    await expect(page.getByRole("button", { name: "other", exact: true })).toBeVisible();
+
+    // An answer from the middle of a rebase, held back until after the merge.
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let wasRead = () => {};
+    const read = new Promise<void>((resolve) => (wasRead = resolve));
+    await page.route("**/api/local/repos/*/refs", async (route) => {
+      const response = await route.fetch();
+      const json = { ...(await response.json()), mergeState: "rebase" };
+      wasRead();
+      await held;
+      await route.fulfill({ response, json });
+    }, { times: 1 });
+    await page.getByRole("button", { name: "Refresh", exact: true }).click();
+    await read;
+    await page.getByRole("button", { name: "other", exact: true }).click({ button: "right" });
+    await page.getByRole("menuitem", { name: /^merge\.\.\./i }).click();
+    const banner = page.getByText(/(merge|rebase) in progress/i);
+    await expect(banner).toHaveText(/merge/i, { timeout: 15_000 });
+    await page.getByRole("button", { name: "Abort", exact: true }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Cancel", exact: true }).click();
+    await page.evaluate(() => {
+      const w = window as unknown as { sawRebase: boolean };
+      w.sawRebase = false;
+      new MutationObserver(() => {
+        if (/rebase in progress/i.test(document.body.innerText)) w.sawRebase = true;
+      }).observe(document.body, { subtree: true, childList: true, characterData: true });
+    });
+    release();
+    await page.waitForTimeout(1500);
+    expect(await page.evaluate(() => (window as unknown as { sawRebase: boolean }).sawRebase)).toBe(false);
+    await page.getByRole("button", { name: "Abort", exact: true }).click();
+    await answer(page, "Abort merge", "Abort merge");
+    await expect(banner).toHaveCount(0);
+  });
+
   test("Synchronize pushes, and a push to a differently named upstream asks first", async ({ page }) => {
     test.setTimeout(60_000);
     const repo = createSeedRepo(daemon.tmpDir, "sync-repo");

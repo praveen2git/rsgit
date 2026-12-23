@@ -1,5 +1,4 @@
 import { test, expect } from "@playwright/test";
-import AxeBuilder from "@axe-core/playwright";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -65,8 +64,7 @@ test("changed words are highlighted in side by side, unified, File Compare and I
 
     await page.getByRole("button", { name: /toggle color theme/i }).click();
     await page.waitForTimeout(300);
-    const dark = await new AxeBuilder({ page }).include('[aria-label="Commit diff viewer"]').analyze();
-    expect(dark.violations).toEqual([]);
+    await expectAccessible(page, "word diff dark");
 
     fs.writeFileSync(file, "start\n$this->db->where('Day', escape($post['From']), FALSE);\nend\n");
     await page.getByRole("button", { name: "Standard", exact: true }).click();
