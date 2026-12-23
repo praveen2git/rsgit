@@ -90,6 +90,10 @@ export function createSeedRepo(parentDir: string, name = "demo-repo"): string {
 }
 
 export function attachPageGuards(page: Page, allowExpected400 = false): void {
+  // The app checks for updates on startup. Tests must not depend on GitHub.
+  void page.route("**/api/local/updates/check*", (route) =>
+    route.fulfill({ json: { update: { updateAvailable: false } } })
+  );
   page.on("console", (msg) => {
     if (msg.type() === "error") {
       const txt = msg.text();

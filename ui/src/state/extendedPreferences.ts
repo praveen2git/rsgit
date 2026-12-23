@@ -530,7 +530,7 @@ export const DEFAULT_EXTENDED_PREFERENCES: ExtendedPreferences = {
     username: "",
   },
   updates: {
-    mode: "check_only",
+    mode: "auto",
     installMode: "user_dir",
     notifyAnnouncements: false,
     lastCheckedIso: new Date().toISOString().slice(0, 10),

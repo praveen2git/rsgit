@@ -16,7 +16,7 @@ const TINY_PNG_BASE64_A =
 const TINY_PNG_BASE64_B =
   "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAEklEQVR42mNk+M9Qz0AEwDiqAAwAAf0B/fN8mX8AAAAASUVORK5CYII=";
 
-test.describe("F13 rsgit 1.0.2 branding, diff stats, reflog, image compare, compact graph, and OAuth", () => {
+test.describe("F13 rsgit 1.0.3 branding, diff stats, reflog, image compare, compact graph, and OAuth", () => {
   let daemon: DaemonHandle;
 
   test.beforeEach(async ({ page }) => {
@@ -29,7 +29,32 @@ test.describe("F13 rsgit 1.0.2 branding, diff stats, reflog, image compare, comp
     daemon.stop();
   });
 
-  test("rsgit - 1.0.2 branding, +/- numstats, Reflog modal, Image Wipe/Alpha compare, Compact graph, and OAuth URL", async ({
+  test("Startup update check is on by default and stops when turned off", async ({ page }) => {
+    let checks = 0;
+    await page.route("**/api/local/updates/check*", (route) => {
+      checks += 1;
+      return route.fulfill({ json: { update: { updateAvailable: true, latestVersion: "9.9.9" } } });
+    });
+    await page.goto(daemon.url);
+    await expect(page.getByText(/RSGit v9\.9\.9 is available/)).toBeVisible();
+    expect(checks).toBe(1);
+
+    await page.getByRole("button", { name: /preferences/i }).click();
+    const prefs = page.getByRole("dialog", { name: /preferences & settings/i });
+    await prefs.getByRole("button", { name: "RSGit Updates", exact: true }).click();
+    await expect(prefs.getByLabel("Check automatically on startup")).toBeChecked();
+    await prefs.getByLabel("Check for updates manually only").check();
+    await prefs.getByRole("button", { name: "OK", exact: true }).click();
+    await expect(prefs).toBeHidden();
+
+    await page.goto("about:blank");
+    await page.goto(daemon.url);
+    await expect(page.getByRole("button", { name: /add local repo/i }).first()).toBeVisible();
+    await page.waitForTimeout(1500);
+    expect(checks).toBe(1);
+  });
+
+  test("rsgit - 1.0.3 branding, +/- numstats, Reflog modal, Image Wipe/Alpha compare, Compact graph, and OAuth URL", async ({
     page,
   }) => {
     const repo = createSeedRepo(daemon.tmpDir, "v1-repo");
@@ -49,11 +74,11 @@ test.describe("F13 rsgit 1.0.2 branding, diff stats, reflog, image compare, comp
     fs.writeFileSync(path.join(repo, "icon.png"), Buffer.from(TINY_PNG_BASE64_B, "base64"));
 
     await page.goto(daemon.url);
-    await expect(page).toHaveTitle(/RSGit - 1\.0\.2/);
-    await expect(page.getByText(/RSGit - 1\.0\.2/i)).toBeVisible();
+    await expect(page).toHaveTitle(/RSGit - 1\.0\.3/);
+    await expect(page.getByText(/RSGit - 1\.0\.3/i)).toBeVisible();
 
     await registerRepoThroughUI(page, repo);
-    await expect(page).toHaveTitle(/v1-repo - RSGit - 1\.0\.2/);
+    await expect(page).toHaveTitle(/v1-repo - RSGit - 1\.0\.3/);
 
     // 1. Per-file +/- counts in Standard Window
     await expect(page.getByLabel(/\+2 additions, -1 deletions/i)).toBeVisible();
