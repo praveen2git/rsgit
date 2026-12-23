@@ -3,38 +3,10 @@ import { Check, Undo2 } from "lucide-preact";
 import { api } from "../api/client";
 import { extendedPrefs, getLowLevelInt } from "../state/extendedPreferences";
 import type { DiffHunk, DiffLine, DiffResponse, ImageCompareResponse } from "../state/store";
+import { buildSideBySideRows, hunkWordSegments, type WordSegment } from "../utils/wordDiff";
 import { ImageCompareView, isImageFilePath } from "./ImageCompareView";
 import { Button } from "./Primitives";
-
-function buildSideBySideRows(
-  lines: DiffLine[]
-): Array<{ left: DiffLine | null; right: DiffLine | null }> {
-  const rows: Array<{ left: DiffLine | null; right: DiffLine | null }> = [];
-  let i = 0;
-  while (i < lines.length) {
-    const cur = lines[i];
-    if (cur.kind === "context") {
-      rows.push({ left: cur, right: cur });
-      i++;
-      continue;
-    }
-    const dels: DiffLine[] = [];
-    const adds: DiffLine[] = [];
-    while (i < lines.length && lines[i].kind === "del") {
-      dels.push(lines[i]);
-      i++;
-    }
-    while (i < lines.length && lines[i].kind === "add") {
-      adds.push(lines[i]);
-      i++;
-    }
-    const maxLen = Math.max(dels.length, adds.length);
-    for (let k = 0; k < maxLen; k++) {
-      rows.push({ left: dels[k] ?? null, right: adds[k] ?? null });
-    }
-  }
-  return rows;
-}
+import { WordDiffText } from "./WordDiffText";
 
 // The pane we scrolled ourselves; its scroll event must not bounce back.
 let syncedPane: Element | null = null;
@@ -184,7 +156,16 @@ export function DiffViewer({
     ? { whiteSpace: "pre-wrap" as const, overflowWrap: "anywhere" as const }
     : { whiteSpace: "pre" as const };
 
-  const renderSideCell = (line: DiffLine | null, side: "left" | "right") => (
+  const renderWords = (line: DiffLine, words: Map<DiffLine, WordSegment[]>) => (
+    <WordDiffText
+      text={line.text}
+      segments={words.get(line)}
+      kind={line.kind === "context" ? undefined : line.kind}
+      format={renderLineText}
+    />
+  );
+
+  const renderSideCell = (line: DiffLine | null, side: "left" | "right", words: Map<DiffLine, WordSegment[]>) => (
     <div className={`wb-diff-line ${line && line.kind !== "context" ? line.kind : ""}`} style={{ minWidth: 0 }}>
       {showLineNumbers ? (
         <span
@@ -201,13 +182,14 @@ export function DiffViewer({
           {(side === "left" ? line?.oldLine : line?.newLine) ?? ""}
         </span>
       ) : null}
-      <span style={{ flex: 1, minWidth: 0, ...wrapStyle }}>{renderLineText(line?.text ?? "")}</span>
+      <span style={{ flex: 1, minWidth: 0, ...wrapStyle }}>{line ? renderWords(line, words) : ""}</span>
     </div>
   );
 
   return (
     <div style={{ opacity: loading ? 0.65 : 1, transition: "opacity 100ms ease" }}>
       {diff.hunks.map((hunk, idx) => {
+        const words = hunkWordSegments(hunk.lines);
         const prevHunk = idx > 0 ? diff.hunks[idx - 1] : null;
         const hiddenGap = prevHunk
           ? hunk.newStart - (prevHunk.newStart + prevHunk.newLines)
@@ -308,9 +290,9 @@ export function DiffViewer({
                       style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)" }}
                     >
                       <div style={{ borderRight: "1px solid var(--wb-gutter)", minWidth: 0, display: "grid" }}>
-                        {renderSideCell(row.left, "left")}
+                        {renderSideCell(row.left, "left", words)}
                       </div>
-                      <div style={{ minWidth: 0, display: "grid" }}>{renderSideCell(row.right, "right")}</div>
+                      <div style={{ minWidth: 0, display: "grid" }}>{renderSideCell(row.right, "right", words)}</div>
                     </div>
                   ))}
                 </div>
@@ -327,7 +309,7 @@ export function DiffViewer({
                       }}
                     >
                       <div style={{ width: "max-content", minWidth: "100%" }}>
-                        {buildSideBySideRows(hunk.lines).map((row) => renderSideCell(row[side], side))}
+                        {buildSideBySideRows(hunk.lines).map((row) => renderSideCell(row[side], side, words))}
                       </div>
                     </div>
                   ))}
@@ -386,7 +368,7 @@ export function DiffViewer({
                       {line.moved ? "~" : line.kind === "add" ? "+" : line.kind === "del" ? "-" : " "}
                     </span>
                     <span style={{ flex: 1, minWidth: 0, ...wrapStyle }}>
-                      {renderLineText(line.text)}
+                      {renderWords(line, words)}
                       {line.moved && line.movedFrom ? (
                         <span
                           style={{

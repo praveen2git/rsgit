@@ -55,6 +55,16 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   return (await res.json()) as T;
 }
 
+/** Last stage or commit request per repository. */
+const lastIndexWrite = new Map<string, Promise<unknown>>();
+
+/** Runs stage and commit requests one after another, in the order the user asked for them. */
+function indexWrite<T>(repoId: string, run: () => Promise<T>): Promise<T> {
+  const result = (lastIndexWrite.get(repoId) ?? Promise.resolve()).then(run);
+  lastIndexWrite.set(repoId, result.catch(() => {}));
+  return result;
+}
+
 export const api = {
   getCapabilities() {
     return request<{ folderPicker: boolean; platform?: string }>("/api/local/capabilities");
@@ -446,10 +456,16 @@ export const api = {
     });
   },
 
-  getStatus(repoId: string) {
-    return request<RepoStatus>(
-      `/api/local/repos/${encodeURIComponent(repoId)}/status`
-    );
+  /** Never returns a status read while a stage or commit was running: it could be out of date. */
+  async getStatus(repoId: string): Promise<RepoStatus> {
+    for (;;) {
+      const write = lastIndexWrite.get(repoId);
+      await write;
+      const status = await request<RepoStatus>(
+        `/api/local/repos/${encodeURIComponent(repoId)}/status`
+      );
+      if (lastIndexWrite.get(repoId) === write) return status;
+    }
   },
 
   getDiff(
@@ -478,12 +494,14 @@ export const api = {
       patch?: string;
     }
   ) {
-    return request<{ status: RepoStatus }>(
-      `/api/local/repos/${encodeURIComponent(repoId)}/stage`,
-      {
-        method: "POST",
-        body: JSON.stringify(input),
-      }
+    return indexWrite(repoId, () =>
+      request<{ status: RepoStatus }>(
+        `/api/local/repos/${encodeURIComponent(repoId)}/stage`,
+        {
+          method: "POST",
+          body: JSON.stringify(input),
+        }
+      )
     );
   },
 
@@ -496,12 +514,14 @@ export const api = {
       filePaths?: string[];
     }
   ) {
-    return request<{ commitSha: string; status: RepoStatus }>(
-      `/api/local/repos/${encodeURIComponent(repoId)}/commit`,
-      {
-        method: "POST",
-        body: JSON.stringify(input),
-      }
+    return indexWrite(repoId, () =>
+      request<{ commitSha: string; status: RepoStatus }>(
+        `/api/local/repos/${encodeURIComponent(repoId)}/commit`,
+        {
+          method: "POST",
+          body: JSON.stringify(input),
+        }
+      )
     );
   },
 

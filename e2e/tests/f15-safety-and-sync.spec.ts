@@ -183,6 +183,67 @@ test.describe("F15 destructive actions ask first, sync follows the upstream", ()
     expect(git(repo, "show", "--name-only", "--format=", "HEAD")).toBe("app.txt");
   });
 
+  test("Commit right after Unstage All waits for it, and an old status never undoes a newer one", async ({ page }) => {
+    test.setTimeout(60_000);
+    const repo = createSeedRepo(daemon.tmpDir, "race-repo");
+    fs.writeFileSync(path.join(repo, "app.txt"), "changed\n");
+    git(repo, "add", "app.txt");
+
+    await page.goto(daemon.url);
+    await registerRepoThroughUI(page, repo);
+    await page.getByRole("button", { name: /preferences/i }).click();
+    const prefs = page.getByRole("dialog", { name: /preferences & settings/i });
+    await prefs.getByRole("button", { name: "Log and Working Tree window", exact: true }).click();
+    await prefs.getByLabel(/commit all, including untracked files/i).check();
+    await prefs.getByRole("button", { name: "OK", exact: true }).click();
+    const box = page.getByLabel("Stage app.txt");
+    await expect(box).toBeChecked();
+    await page.getByPlaceholder(/commit summary/i).fill("after unstage");
+
+    // A slow Unstage All: the commit must still see its result.
+    const writes: string[] = [];
+    await page.route("**/api/local/repos/*/{stage,commit}", async (route) => {
+      writes.push(route.request().postDataJSON().action ?? "commit");
+      if (writes.length === 1) await new Promise((r) => setTimeout(r, 1500));
+      await route.continue();
+    });
+    await page.getByRole("button", { name: "Unstage All", exact: true }).click();
+    await page.getByRole("button", { name: /^commit$/i }).click();
+    await expect.poll(() => git(repo, "log", "-1", "--format=%s"), { timeout: 15_000 }).toBe("after unstage");
+    expect(writes).toEqual(["unstage_all", "stage_all", "commit"]);
+
+    // A status read before staging arrives after it: the box must stay checked.
+    fs.writeFileSync(path.join(repo, "app.txt"), "changed again\n");
+    await expect(box).not.toBeChecked({ timeout: 15_000 });
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let oldRead = () => {};
+    const read = new Promise<void>((resolve) => (oldRead = resolve));
+    await page.route("**/api/local/repos/*/status", async (route) => {
+      const response = await route.fetch();
+      oldRead();
+      await held;
+      await route.fulfill({ response });
+    }, { times: 1 });
+    await page.getByRole("button", { name: "Refresh", exact: true }).click();
+    await read;
+    await box.click();
+    await expect(box).toBeChecked();
+    await box.evaluate((el: HTMLInputElement) => {
+      const w = window as unknown as { flipped: boolean };
+      w.flipped = false;
+      const watch = () => {
+        const now = document.querySelector<HTMLInputElement>('[aria-label="Stage app.txt"]');
+        if (now && !now.checked) w.flipped = true;
+        requestAnimationFrame(watch);
+      };
+      watch();
+    });
+    release();
+    await page.waitForTimeout(1500);
+    expect(await page.evaluate(() => (window as unknown as { flipped: boolean }).flipped)).toBe(false);
+  });
+
   test("Synchronize pushes, and a push to a differently named upstream asks first", async ({ page }) => {
     test.setTimeout(60_000);
     const repo = createSeedRepo(daemon.tmpDir, "sync-repo");

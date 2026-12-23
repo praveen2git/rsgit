@@ -1,6 +1,6 @@
 import { signal } from "@preact/signals";
 
-export const APP_VERSION = "1.0.5";
+export const APP_VERSION = "1.0.6";
 export const APP_NAME_WITH_VERSION = `RSGit - ${APP_VERSION}`;
 
 export type ScreenId =

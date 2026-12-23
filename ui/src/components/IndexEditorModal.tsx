@@ -12,7 +12,9 @@ import {
   type DiffResponse,
 } from "../state/store";
 import { buildHunkPatch } from "../utils/patch";
+import { hunkWordSegments } from "../utils/wordDiff";
 import { Button, StatusPill } from "./Primitives";
+import { WordDiffText } from "./WordDiffText";
 
 export function IndexEditorModal({
   onSynced,
@@ -203,7 +205,13 @@ export function IndexEditorModal({
                         <span style={{ width: "14px", flexShrink: 0 }}>
                           {line.kind === "add" ? "+" : line.kind === "del" ? "-" : " "}
                         </span>
-                        <span style={{ flex: 1, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{line.text}</span>
+                        <span style={{ flex: 1, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
+                          <WordDiffText
+                            text={line.text}
+                            segments={hunkWordSegments(hunk.lines).get(line)}
+                            kind={line.kind === "context" ? undefined : line.kind}
+                          />
+                        </span>
                       </div>
                     );
                   })}

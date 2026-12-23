@@ -20,8 +20,10 @@
   /* Diff & Graph Lane Semantics */
   --color-diff-add-bg: #e6f6ec;
   --color-diff-add-text: #115932;
+  --color-diff-add-word: #9fe3b8;
   --color-diff-del-bg: #fdebec;
   --color-diff-del-text: #9e1c24;
+  --color-diff-del-word: #f8c0c4;
   --color-diff-move-bg: #fdf0e8;
   --color-diff-move-text: #8f320b;
   --color-lane-1: #b84414;
@@ -102,8 +104,10 @@
   --color-warning: #e0a545;
   --color-diff-add-bg: #122b1e;
   --color-diff-add-text: #7ae3a9;
+  --color-diff-add-word: #1f5c3c;
   --color-diff-del-bg: #33171a;
   --color-diff-del-text: #f79aa0;
+  --color-diff-del-word: #6b252b;
   --color-diff-move-bg: #382217;
   --color-diff-move-text: #f7ae8b;
   --color-lane-1: #f28b5b;

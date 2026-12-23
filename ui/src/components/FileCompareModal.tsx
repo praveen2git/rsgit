@@ -12,7 +12,9 @@ import {
   type FileCompareResponse,
   type ImageCompareResponse,
 } from "../state/store";
+import { hunkWordSegments, type WordSegment } from "../utils/wordDiff";
 import { Button, StatusPill } from "./Primitives";
+import { WordDiffText } from "./WordDiffText";
 import { ImageCompareView, isImageFilePath } from "./ImageCompareView";
 
 interface CompareRow {
@@ -24,6 +26,8 @@ interface CompareRow {
   rightText: string;
   rightKind: "eq" | "add" | "pad";
   hunkIndex: number | null;
+  leftWords?: WordSegment[];
+  rightWords?: WordSegment[];
 }
 
 function buildAlignedRows(
@@ -99,6 +103,8 @@ function buildAlignedRows(
             rightText: a ? a.text : "",
             rightKind: a ? "add" : "pad",
             hunkIndex: h.index,
+            leftWords: d && hunkWordSegments(h.lines).get(d),
+            rightWords: a && hunkWordSegments(h.lines).get(a),
           });
         }
       }
@@ -445,7 +451,7 @@ export function FileCompareModal() {
                         flex: 1,
                       }}
                     >
-                      {r.leftText}
+                      <WordDiffText text={r.leftText} segments={r.leftWords} kind="del" />
                     </span>
                   </div>
                   <div
@@ -478,7 +484,7 @@ export function FileCompareModal() {
                         flex: 1,
                       }}
                     >
-                      {r.rightText}
+                      <WordDiffText text={r.rightText} segments={r.rightWords} kind="add" />
                     </span>
                   </div>
                 </div>
@@ -504,10 +510,10 @@ export function FileCompareModal() {
             }}
           >
             <div style={{ background: "var(--color-diff-del-bg)", color: "var(--color-diff-del-text)", padding: "1px 6px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-              {activeRow.leftText || " "}
+              <WordDiffText text={activeRow.leftText || " "} segments={activeRow.leftWords} kind="del" />
             </div>
             <div style={{ background: "var(--color-diff-add-bg)", color: "var(--color-diff-add-text)", padding: "1px 6px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-              {activeRow.rightText || " "}
+              <WordDiffText text={activeRow.rightText || " "} segments={activeRow.rightWords} kind="add" />
             </div>
           </div>
         ) : null}

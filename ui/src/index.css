@@ -432,6 +432,20 @@ select:focus-visible,
   color: var(--color-diff-del-text);
 }
 
+.wb-word-add,
+.wb-word-del {
+  color: inherit;
+  border-radius: 2px;
+}
+
+.wb-word-add {
+  background: var(--color-diff-add-word);
+}
+
+.wb-word-del {
+  background: var(--color-diff-del-word);
+}
+
 .wb-diff-line.moved {
   background: var(--color-diff-move-bg);
   color: var(--color-diff-move-text);
